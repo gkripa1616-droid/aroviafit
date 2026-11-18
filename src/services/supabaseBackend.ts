@@ -11,6 +11,7 @@ export interface DBProduct {
   imgId: string
   images?: string[]
   colors: string[]
+  sizes?: string[]
   category: string
   subCategory?: string
   sub_category?: string
@@ -341,11 +342,11 @@ export async function bulkAttachImagesInDB(
 export const DEFAULT_TAXONOMY: DBCategory[] = [
   {
     name: 'GYM TSHIRTS WITH SHORTS',
-    subCategories: ['GYM TSHIRTS', 'GYM SHORTS']
+    subCategories: ['GYM TSHIRTS', 'NS SHORTS']
   },
   {
     name: 'JACKETS',
-    subCategories: []
+    subCategories: ['ZIPPER JACKET']
   },
   {
     name: 'AroviaFit Rib Prime Collection',
@@ -357,19 +358,19 @@ export const DEFAULT_TAXONOMY: DBCategory[] = [
   },
   {
     name: 'CROP TOP ZIPPER BRA WITH YOGA PANTS',
-    subCategories: ['crop tops']
+    subCategories: ['CROP TOPS WITH GYM TIGHT/YOGA PANTS']
   },
   {
     name: 'GREEN FOREST COLLECTION',
-    subCategories: ['GYM TIGHTS WITH SPORTS BRA']
+    subCategories: ['JUMP SUIT', 'CROPTOP WITH FLAIR PANTS', 'GYM SHORTS']
   },
   {
-    name: 'SNOWWHITE COLLECTION',
-    subCategories: ['SNOWWHITE JUMP SUIT']
+    name: 'SNOWHITE COLLECTION',
+    subCategories: ['JUMP SUIT', 'CROPTOP WITH FLAIR PANTS', 'GYM SHORTS']
   },
   {
     name: 'JUMP SUITS',
-    subCategories: ['GREEN FOREST']
+    subCategories: ['GREEN FOREST', 'SNOWHITE']
   }
 ]
 

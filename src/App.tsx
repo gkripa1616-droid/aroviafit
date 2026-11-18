@@ -24,6 +24,7 @@ interface Product {
   imgId: string
   images?: string[]
   colors: string[]
+  sizes?: string[]
   category: string
   subCategory?: string
   sub_category?: string
@@ -62,7 +63,7 @@ const REVIEWS: DBReview[] = [
   { name: 'Meera V.', text: 'Arovia Fit is my go-to for workwear. The fabric feels premium and lasts forever. Worth every rupee.', rating: 5, product_name: 'Cloud Korean Pants' },
 ]
 
-const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL']
+const SIZES = ['S', 'M', 'L', 'XL', 'XXL']
 const CATEGORIES_TABS = ['Bestsellers', 'New', 'Travel', 'Bottoms', 'Innerwear', 'Swimwear', 'Tops']
 
 // ─── Badge ────────────────────────────────────────────────────────────────────
@@ -203,21 +204,6 @@ function ProductCard({
             Best Price <span className="font-bold text-zinc-900">₹{Math.round(p.price * 0.92).toLocaleString()}</span> with <span className="font-semibold text-zinc-700 border-b border-dashed border-zinc-400">AROVIA150</span>
           </p>
         </div>
-      </div>
-
-      {/* Color Swatches */}
-      <div className="flex items-center gap-1.5 pt-2 px-1">
-        {p.colors.slice(0, 4).map((c, i) => (
-          <span
-            key={i}
-            className="w-3.5 h-3.5 rounded-full border border-zinc-300/80 shadow-2xs hover:scale-110 transition-transform"
-            style={{ background: c }}
-            title={c}
-          />
-        ))}
-        {p.colors.length > 4 && (
-          <span className="text-[10px] font-semibold text-zinc-400">+{p.colors.length - 4}</span>
-        )}
       </div>
     </div>
   )
@@ -402,6 +388,7 @@ function MegaMenu({
               { label: 'GYM TSHIRTS WITH SHORTS', tag: 'Trending' },
               { label: 'JACKETS', tag: 'Outerwear' },
               { label: 'GREEN FOREST COLLECTION', tag: 'Iconic' },
+              { label: 'SNOWHITE COLLECTION', tag: 'Signature' },
               { label: 'JUMP SUITS', tag: 'Limited' }
             ].map(item => (
               <li
@@ -545,7 +532,7 @@ function WishlistDrawer({
                         <div className="flex items-center gap-1.5">
                           <span className="text-[10px] text-gray-400 font-medium">Size:</span>
                           <div className="flex gap-1">
-                            {SIZES.slice(0, 4).map(sz => (
+                            {(p.sizes || SIZES).slice(0, 4).map(sz => (
                               <button
                                 key={sz}
                                 onClick={() => handleSizeChange(p.id, sz)}
@@ -644,28 +631,6 @@ function Navigation({
 
   return (
     <div className={`fixed top-0 left-0 right-0 z-30 transition-all duration-300 ${scrolled ? 'shadow-md backdrop-blur-xl bg-white/95' : 'bg-white'}`}>
-      {/* Top Promo Bar */}
-      <div className="bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-950 text-white py-2 px-4 text-center text-xs border-b border-zinc-800/80 flex items-center justify-between">
-        <div className="hidden sm:flex items-center gap-2 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
-          <span>✨ COMPLIMENTARY SHIPPING OVER ₹999</span>
-        </div>
-        <p className="tracking-wide mx-auto text-[11px] font-medium text-zinc-200 flex items-center gap-1.5">
-          <span>⚡ EXTRA ₹150 OFF ON PURCHASE OF 2 FAVES</span>
-          <span className="hidden sm:inline text-zinc-500">|</span>
-          <span className="border border-amber-400/40 bg-amber-400/10 text-amber-300 text-[10px] font-black tracking-widest px-2.5 py-0.5 rounded-full shadow-2xs">
-            USE CODE: AROVIA150
-          </span>
-        </p>
-        <div className="hidden sm:flex items-center gap-2 text-[10px]">
-          {isConfigured && (
-            <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${isConnected ? 'bg-emerald-950/60 text-emerald-400 border-emerald-500/30' : 'bg-amber-950/60 text-amber-400 border-amber-500/30'}`} title={lastRealtimeEvent || 'Realtime status'}>
-              <span className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-              {isConnected ? 'LIVE SYNC' : 'CONNECTING'}
-            </span>
-          )}
-        </div>
-      </div>
-
       {/* Main Nav Bar */}
       <div className="bg-white/90 backdrop-blur-xl border-b border-zinc-200/50 relative" onMouseLeave={() => setMegaOpen(false)}>
         <div className="max-w-screen-xl mx-auto px-4 md:px-6">
@@ -1354,78 +1319,108 @@ function HomePage({
   // If a specific filter returns 0 products, show all products so the screen is never blank
   const displayProducts = filtered.length > 0 ? filtered : products
 
-  const heroSlides = useMemo(() => {
-    const prodsWithImgs = products.filter(p => p.imgId)
-    if (prodsWithImgs.length > 0) {
-      return prodsWithImgs.slice(0, 3).map((p, idx) => ({
-        imgId: p.imgId,
-        label: p.badge ? p.badge.toUpperCase() : (idx === 0 ? 'AROVIA FIT MOVE' : 'EVERYDAY ELEVATED'),
-        heading: p.name,
-        sub: p.description || 'Performance activewear engineered with 4-way Italian stretch fabric.'
-      }))
+  const heroSlides = useMemo(() => [
+    {
+      img: '/hero/forest-green.png',
+      badge: 'Green Forest Collection',
+      alt: "Aroviafit Green Forest Collection"
+    },
+    {
+      img: '/hero/snowhite.png',
+      badge: 'Snowhite Collection',
+      alt: "Aroviafit Snowhite Collection"
+    },
+    {
+      img: '/hero/zipper-bra.png',
+      badge: 'Crop Top Zipper Bra Campaign',
+      alt: "Aroviafit Crop Top Zipper Bra Campaign"
     }
-    return [
-      {
-        imgId: '',
-        label: 'AROVIA FIT MOVE',
-        heading: 'Move Without\nLimits',
-        sub: 'Performance activewear engineered with 4-way Italian stretch fabric.'
-      }
-    ]
-  }, [products])
+  ], [])
+
+  // Auto-slideshow: Non-stop every 2 seconds
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSlide((prev) => (prev + 1) % heroSlides.length)
+    }, 2000)
+    return () => clearInterval(timer)
+  }, [heroSlides.length])
+
+  const nextSlide = () => setSlide((prev) => (prev + 1) % heroSlides.length)
+  const prevSlide = () => setSlide((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)
 
   return (
     <div>
-      {/* Hero Carousel */}
-      <div className="relative h-[85vh] sm:h-[90vh] bg-black text-white overflow-hidden">
+      {/* Hero Carousel - Exact 1672:941 Aspect Ratio so 100% of the photo is visible with zero cropping */}
+      <div
+        className="relative w-full bg-zinc-950 text-white overflow-hidden select-none"
+        style={{ aspectRatio: '1672 / 941' }}
+      >
         {heroSlides.map((s, idx) => (
           <div
             key={idx}
-            className={`absolute inset-0 transition-opacity duration-1000 ${slide === idx ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+            className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${slide === idx ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'}`}
           >
-            {s.imgId ? (
-              <img src={img(s.imgId, 1600, 1000)} alt={s.heading} className="w-full h-full object-cover object-center scale-105 animate-in zoom-in duration-10000" />
-            ) : (
-              <div className="w-full h-full bg-gradient-to-br from-zinc-950 via-zinc-900 to-black" />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/10" />
-            <div className="absolute inset-x-0 bottom-0 max-w-screen-xl mx-auto px-6 pb-16 md:pb-24">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white/90 text-[11px] font-semibold tracking-wider uppercase mb-4">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                {s.label}
-              </div>
-              <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-tight leading-[1.02] whitespace-pre-line mb-4 font-serif">
-                {s.heading}
-              </h1>
-              <p className="text-sm md:text-base text-white/80 max-w-lg mb-8 font-light leading-relaxed">
-                {s.sub}
-              </p>
-              <div className="flex flex-wrap items-center gap-4">
-                <button
-                  onClick={() => onCategorySelect('ALL')}
-                  className="bg-white text-zinc-950 text-xs font-bold tracking-[0.18em] px-8 py-4 rounded-full hover:bg-zinc-100 hover:scale-105 active:scale-95 transition-all duration-300 shadow-2xl flex items-center gap-2 group cursor-pointer"
-                >
-                  <span>SHOP COLLECTION</span>
-                  <span className="inline-block transition-transform duration-300 group-hover:translate-x-1">→</span>
-                </button>
-                <button
-                  onClick={() => onCategorySelect('Bestsellers')}
-                  className="bg-white/10 hover:bg-white/20 border border-white/30 text-white text-xs font-bold tracking-[0.18em] px-8 py-4 rounded-full backdrop-blur-md transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
-                >
-                  EXPLORE BESTSELLERS
-                </button>
+            <img
+              src={s.img}
+              alt={s.alt}
+              className="w-full h-full object-contain"
+            />
+            {/* Subtle bottom vignette to ensure buttons & indicators stand out without hiding photo details */}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent pointer-events-none" />
+
+            {/* Bottom Actions Overlay */}
+            <div className="absolute inset-x-0 bottom-0 max-w-screen-xl mx-auto px-4 sm:px-6 pb-4 sm:pb-6 md:pb-8 z-10 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-3 pointer-events-none">
+              <div className="pointer-events-auto">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-white/95 text-[10px] sm:text-[11px] font-semibold tracking-wider uppercase mb-2 sm:mb-2.5 shadow-md">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  {s.badge}
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    onClick={() => onCategorySelect('ALL')}
+                    className="bg-white text-zinc-950 text-[11px] sm:text-xs font-bold tracking-[0.14em] px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-full hover:bg-zinc-100 hover:scale-105 active:scale-95 transition-all duration-300 shadow-2xl flex items-center gap-2 group cursor-pointer"
+                  >
+                    <span>SHOP COLLECTION</span>
+                    <span className="inline-block transition-transform duration-300 group-hover:translate-x-1">→</span>
+                  </button>
+                  <button
+                    onClick={() => onCategorySelect('Bestsellers')}
+                    className="bg-black/50 hover:bg-black/70 border border-white/30 text-white text-[11px] sm:text-xs font-bold tracking-[0.14em] px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-full backdrop-blur-md transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer shadow-lg"
+                  >
+                    EXPLORE BESTSELLERS
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         ))}
 
+        {/* Previous / Next Arrow Controls */}
+        <button
+          onClick={(e) => { e.stopPropagation(); prevSlide() }}
+          aria-label="Previous slide"
+          className="absolute left-3 md:left-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/35 hover:bg-black/65 backdrop-blur-md border border-white/20 text-white text-xl flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer shadow-lg"
+        >
+          ‹
+        </button>
+        <button
+          onClick={(e) => { e.stopPropagation(); nextSlide() }}
+          aria-label="Next slide"
+          className="absolute right-3 md:right-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/35 hover:bg-black/65 backdrop-blur-md border border-white/20 text-white text-xl flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer shadow-lg"
+        >
+          ›
+        </button>
+
         {/* Carousel indicators */}
-        <div className="absolute bottom-8 right-8 z-20 flex items-center gap-2 bg-black/40 backdrop-blur-md px-4 py-2 rounded-full border border-white/10">
+        <div className="absolute bottom-6 right-6 md:bottom-10 md:right-8 z-20 flex items-center gap-2 bg-black/40 backdrop-blur-md px-3.5 py-2 rounded-full border border-white/15 shadow-lg">
           {heroSlides.map((_, i) => (
             <button
               key={i}
               onClick={() => setSlide(i)}
-              className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${slide === i ? 'bg-white w-8 shadow-sm shadow-white' : 'bg-white/30 w-2 hover:bg-white/60'}`}
+              aria-label={`Slide ${i + 1}`}
+              className={`h-1.5 rounded-full transition-all duration-500 cursor-pointer ${
+                slide === i ? 'bg-white w-8 shadow-sm shadow-white' : 'bg-white/40 w-2 hover:bg-white/70'
+              }`}
             />
           ))}
         </div>
@@ -1454,11 +1449,11 @@ function HomePage({
           </div>
           <div className="flex items-center gap-3.5 group">
             <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-md shadow-zinc-900/10 group-hover:scale-110 transition-transform">
-              <span className="text-lg">🔄</span>
+              <span className="text-lg">🚚</span>
             </div>
             <div>
-              <p className="text-xs font-extrabold text-zinc-950 tracking-wider uppercase">Doorstep Exchanges</p>
-              <p className="text-[11px] text-zinc-500 font-medium">7-day hassle-free doorstep pickup</p>
+              <p className="text-xs font-extrabold text-zinc-950 tracking-wider uppercase">DELIVERY 7-10 DAYS</p>
+              <p className="text-[11px] text-zinc-500 font-medium">Standard doorstep delivery across India</p>
             </div>
           </div>
           <div className="flex items-center gap-3.5 group">
@@ -1478,7 +1473,7 @@ function HomePage({
         <div className="text-center max-w-2xl mx-auto mb-12">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-zinc-100 text-zinc-800 text-[10px] font-bold tracking-[0.25em] uppercase mb-3">
             <span>✦</span>
-            <span>DISCOVER THE SIGNATURE EDITS</span>
+            <span>DISCOVER THE SIGNATURE COLLECTION</span>
           </div>
           <h2 className="text-3xl md:text-5xl font-black tracking-tight text-zinc-950 font-serif">
             Engineered For Every Movement
@@ -1782,7 +1777,8 @@ function PDPPage({
 
   const galleryImages = useMemo(() => {
     const list = product.images && product.images.length > 0 ? product.images : [product.imgId]
-    return list.filter(isValidImg)
+    const valid = list.filter(isValidImg)
+    return Array.from(new Set(valid))
   }, [product])
 
   const productReviews = reviews.filter(r => r.product_id === product.id || r.product_name === product.name)
@@ -1821,9 +1817,9 @@ function PDPPage({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-10 lg:gap-14">
         {/* Left: Gallery */}
         <div className="space-y-4">
-          <div className="relative aspect-[3/4] bg-zinc-950 rounded-3xl overflow-hidden shadow-2xl border border-zinc-200/60">
+          <div className="relative aspect-[3/4] bg-zinc-950 rounded-3xl overflow-hidden shadow-2xl border border-zinc-200/60 group select-none">
             {activeImageId ? (
-              <img src={img(activeImageId, 800, 1066)} alt={product.name} className="w-full h-full object-cover" />
+              <img src={img(activeImageId, 800, 1066)} alt={product.name} className="w-full h-full object-cover transition-all duration-300" />
             ) : (
               <div className="w-full h-full bg-gradient-to-br from-zinc-900 to-black flex flex-col items-center justify-center p-8 text-center">
                 <span className="text-3xl font-black text-white/30 tracking-widest uppercase font-serif">AROVIA</span>
@@ -1831,6 +1827,38 @@ function PDPPage({
               </div>
             )}
             <Badge text={product.badge} />
+
+            {/* Left and Right Side Arrows to switch images in slide */}
+            {galleryImages.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    const curIdx = galleryImages.indexOf(activeImageId)
+                    const prevIdx = (curIdx - 1 + galleryImages.length) % galleryImages.length
+                    setActiveImageId(galleryImages[prevIdx])
+                  }}
+                  aria-label="Previous slide"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/45 hover:bg-black/75 backdrop-blur-md border border-white/25 text-white text-xl flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer shadow-lg"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    const curIdx = galleryImages.indexOf(activeImageId)
+                    const nextIdx = (curIdx + 1) % galleryImages.length
+                    setActiveImageId(galleryImages[nextIdx])
+                  }}
+                  aria-label="Next slide"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/45 hover:bg-black/75 backdrop-blur-md border border-white/25 text-white text-xl flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer shadow-lg"
+                >
+                  ›
+                </button>
+              </>
+            )}
           </div>
           {galleryImages.length > 1 && (
             <div className="grid grid-cols-4 gap-3">
@@ -1909,8 +1937,8 @@ function PDPPage({
                 <span>Size Guide</span>
               </button>
             </div>
-            <div className="grid grid-cols-6 gap-2">
-              {SIZES.map(s => (
+            <div className={`grid gap-2 ${(product.sizes || SIZES).length > 6 ? 'grid-cols-7' : 'grid-cols-6'}`}>
+              {(product.sizes || SIZES).map(s => (
                 <button
                   key={s}
                   onClick={() => setSelectedSize(s)}
@@ -1984,7 +2012,7 @@ function PDPPage({
                 <span className="text-zinc-400">{openAccordion === 'fabric' ? '−' : '+'}</span>
               </button>
               {openAccordion === 'fabric' && (
-                <p className="mt-2.5 text-zinc-600 leading-relaxed font-light">
+                <p className="mt-2.5 text-zinc-600 leading-relaxed font-light whitespace-pre-line">
                   {product.description || 'Crafted with 80% Micro-Poly and 20% Elastane. 4-way mechanical stretch, anti-odor silver ion finish, and quick moisture evacuation.'}
                 </p>
               )}
@@ -2008,12 +2036,12 @@ function PDPPage({
                 onClick={() => setOpenAccordion(openAccordion === 'shipping' ? null : 'shipping')}
                 className="w-full flex justify-between items-center font-bold text-left text-zinc-900 cursor-pointer"
               >
-                <span>FREE SHIPPING & 7-DAY DOORSTEP RETURNS</span>
+                <span>FREE SHIPPING & DELIVERY IN 7-10 DAYS</span>
                 <span className="text-zinc-400">{openAccordion === 'shipping' ? '−' : '+'}</span>
               </button>
               {openAccordion === 'shipping' && (
                 <p className="mt-2.5 text-zinc-600 leading-relaxed font-light">
-                  Free express shipping on prepaid orders over ₹999. Easy 7-day doorstep return and exchange with no questions asked.
+                  Free express shipping on prepaid orders over ₹999. Standard delivery within 7-10 business days across India.
                 </p>
               )}
             </div>
@@ -2165,7 +2193,7 @@ function PDPPage({
             onChange={e => setSelectedSize(e.target.value)}
             className="text-xs font-bold border border-gray-300 rounded-lg px-2 py-2.5 bg-white focus:outline-none"
           >
-            {SIZES.map(s => <option key={s} value={s}>{s}</option>)}
+            {(product.sizes || SIZES).map(s => <option key={s} value={s}>{s}</option>)}
           </select>
           <button
             onClick={() => onAdd(product, selectedSize, selectedColor)}
@@ -3026,6 +3054,7 @@ export default function App() {
       imgId: p.imgId,
       images: p.images || [p.imgId],
       colors: p.colors,
+      sizes: p.sizes,
       category: p.category,
       subCategory: p.subCategory || p.sub_category || '',
       sub_category: p.subCategory || p.sub_category || '',
@@ -3324,7 +3353,7 @@ export default function App() {
       </div>
 
       {/* Main View Container */}
-      <main className={page === 'admin' ? 'flex-1' : 'flex-1 pt-24'}>
+      <main className={page === 'admin' ? 'flex-1' : 'flex-1 pt-16'}>
         {page === 'home' && (
           <HomePage
             products={productsList}

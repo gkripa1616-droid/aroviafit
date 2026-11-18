@@ -91,8 +91,9 @@ export function onBroadcastEvent(event: string, callback: (payload?: any) => voi
 // Helper to sanitize corrupt/truncated image data
 export function sanitizeProduct(p: DBProduct): DBProduct {
   const isCorrupted = (str?: string) => Boolean(str && str.startsWith('data:') && str.length < 200)
-  const validImgs = (Array.isArray(p.images) ? p.images : [p.imgId])
+  const rawImgs = (Array.isArray(p.images) ? p.images : [p.imgId])
     .filter(u => u && typeof u === 'string' && !isCorrupted(u))
+  const validImgs = Array.from(new Set(rawImgs))
   const validImgId = p.imgId && !isCorrupted(p.imgId) ? p.imgId : (validImgs[0] || '')
   return {
     ...p,
