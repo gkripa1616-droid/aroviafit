@@ -11,6 +11,7 @@ import {
 } from '../services/supabaseBackend'
 import { generateBlitzshipThermalLabel } from '../services/blitzshipService'
 import TrackingModal from './TrackingModal'
+import { COLOR_PALETTE_PRESETS, getColorName, ColorVariant } from '../services/colorService'
 
 // ─── Sound Notification Synthesizer (Native Web Audio API) ───────────────────
 function playNotificationSound(type: 'order' | 'payment' | 'alert' | 'success') {
@@ -254,7 +255,7 @@ export default function AdminPanel({
 }: AdminPanelProps) {
   const [unlocked, setUnlocked] = useState(true)
   const [activeTab, setActiveTab] = useState<'overview' | 'inventory' | 'photos' | 'categories' | 'orders' | 'payments' | 'reviews' | 'coupons' | 'system'>('overview')
-  
+
   // UI & Sound Controls
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [isSimulating, setIsSimulating] = useState(false)
@@ -356,7 +357,9 @@ export default function AdminPanel({
   const [editingProd, setEditingProd] = useState<DBProduct | null>(null)
   const [isNewProdModal, setIsNewProdModal] = useState(false)
   const [deleteConfirmProd, setDeleteConfirmProd] = useState<DBProduct | null>(null)
-  const [customColorInput, setCustomColorInput] = useState('#111111')
+  const [customColorInput, setCustomColorInput] = useState('#8a9a86')
+  const [customColorLabel, setCustomColorLabel] = useState('')
+  const [autoSyncReverseLinks, setAutoSyncReverseLinks] = useState(true)
   const [newImageUrlInput, setNewImageUrlInput] = useState('')
   const [isModalUploadingPhoto, setIsModalUploadingPhoto] = useState(false)
   const [modalUploadProgressText, setModalUploadProgressText] = useState('')
@@ -467,10 +470,10 @@ export default function AdminPanel({
         String(p.id).includes(prodSearch) ||
         (p.category || '').toLowerCase().includes(prodSearch.toLowerCase()) ||
         (p.subCategory || '').toLowerCase().includes(prodSearch.toLowerCase())
-      
+
       const matchesCategory = prodCategoryFilter === 'ALL' || (p.category || '').toLowerCase() === prodCategoryFilter.toLowerCase()
       const matchesSubCategory = prodSubCategoryFilter === 'ALL' || ((p.subCategory || p.sub_category || '').toLowerCase() === prodSubCategoryFilter.toLowerCase())
-      
+
       const stock = p.stock ?? 100
       let matchesStock = true
       if (prodStockFilter === 'in_stock') matchesStock = stock > 20
@@ -503,7 +506,7 @@ export default function AdminPanel({
 
   // ─── Multi-Selection Helpers ────────────────────────────────────────────────
   const isAllFilteredSelected = filteredProducts.length > 0 && filteredProducts.every(p => selectedProductIds.includes(p.id))
-  
+
   const handleToggleSelectAll = () => {
     if (isAllFilteredSelected) {
       const currentFilteredIds = new Set(filteredProducts.map(p => p.id))
@@ -785,6 +788,71 @@ export default function AdminPanel({
     }
   }
 
+  // ─── Color & Variant Linking Handlers ─────────────────────────────────────
+  const getEditingProdVariants = (): ColorVariant[] => {
+    if (!editingProd) return []
+    if (Array.isArray(editingProd.colorVariants) && editingProd.colorVariants.length > 0) {
+      return editingProd.colorVariants
+    }
+    if (Array.isArray(editingProd.colors) && editingProd.colors.length > 0) {
+      return editingProd.colors.map(c => ({
+        color: c,
+        label: getColorName(c) || c
+      }))
+    }
+    return []
+  }
+
+  const handleAddColorToEditingProd = (hex: string, label?: string, linkedProdId?: number) => {
+    if (!editingProd) return
+    const currentVariants = getEditingProdVariants()
+    const cleanHex = hex.trim()
+    const exists = currentVariants.some(v => v.color.toLowerCase() === cleanHex.toLowerCase())
+    if (exists) {
+      showToast(`Color ${label || hex} is already added to this product`)
+      return
+    }
+    const newVariant: ColorVariant = {
+      color: cleanHex,
+      label: label?.trim() || getColorName(cleanHex) || cleanHex,
+      productId: linkedProdId
+    }
+    const updatedVariants = [...currentVariants, newVariant]
+    const updatedColors = updatedVariants.map(v => v.color)
+    setEditingProd({
+      ...editingProd,
+      colorVariants: updatedVariants,
+      colors: updatedColors
+    })
+    if (soundEnabled) playNotificationSound('success')
+    showToast(`✓ Added color: ${newVariant.label}`)
+  }
+
+  const handleRemoveColorFromEditingProd = (hexToRemove: string) => {
+    if (!editingProd) return
+    const currentVariants = getEditingProdVariants()
+    const updatedVariants = currentVariants.filter(v => v.color.toLowerCase() !== hexToRemove.toLowerCase())
+    const updatedColors = updatedVariants.map(v => v.color)
+    setEditingProd({
+      ...editingProd,
+      colorVariants: updatedVariants,
+      colors: updatedColors
+    })
+  }
+
+  const handleUpdateVariantProperty = (index: number, updates: Partial<ColorVariant>) => {
+    if (!editingProd) return
+    const currentVariants = [...getEditingProdVariants()]
+    if (index < 0 || index >= currentVariants.length) return
+    currentVariants[index] = { ...currentVariants[index], ...updates }
+    const updatedColors = currentVariants.map(v => v.color)
+    setEditingProd({
+      ...editingProd,
+      colorVariants: currentVariants,
+      colors: updatedColors
+    })
+  }
+
   const handleSaveProductForm = () => {
     if (!editingProd) return
     if (!editingProd.name.trim()) {
@@ -826,6 +894,7 @@ export default function AdminPanel({
     ).filter(isValidImg)
     const primaryImg = (isValidImg(editingProd.imgId) ? editingProd.imgId : validImages[0]) || ''
 
+    const currentVariants = getEditingProdVariants()
     const finalProd: DBProduct = {
       ...editingProd,
       name: editingProd.name.trim(),
@@ -834,8 +903,50 @@ export default function AdminPanel({
       sub_category: effectiveSubCat,
       imgId: primaryImg,
       images: validImages.length > 0 ? validImages : (primaryImg ? [primaryImg] : []),
+      colorVariants: currentVariants,
+      colors: currentVariants.length > 0 ? currentVariants.map(v => v.color) : (editingProd.colors || [])
     }
     onSaveProduct(finalProd)
+
+    // Bidirectional sync for linked variants if enabled
+    if (autoSyncReverseLinks && currentVariants.length > 0) {
+      currentVariants.forEach(variant => {
+        if (variant.productId && variant.productId !== finalProd.id) {
+          const targetProd = products.find(p => p.id === variant.productId)
+          if (targetProd) {
+            const targetVariants = (Array.isArray(targetProd.colorVariants) && targetProd.colorVariants.length > 0)
+              ? [...targetProd.colorVariants]
+              : (targetProd.colors || []).map(c => ({ color: c, label: getColorName(c) }))
+
+            const currentProdPrimaryColor = currentVariants[0]?.color || finalProd.colors?.[0] || '#000000'
+            const existingLink = targetVariants.find(tv => tv.productId === finalProd.id)
+            if (!existingLink) {
+              const sameColorIdx = targetVariants.findIndex(tv => tv.color.toLowerCase() === currentProdPrimaryColor.toLowerCase())
+              if (sameColorIdx >= 0) {
+                targetVariants[sameColorIdx] = {
+                  ...targetVariants[sameColorIdx],
+                  productId: finalProd.id,
+                  label: targetVariants[sameColorIdx].label || currentVariants[0]?.label || finalProd.name
+                }
+              } else {
+                targetVariants.push({
+                  color: currentProdPrimaryColor,
+                  label: currentVariants[0]?.label || finalProd.name,
+                  productId: finalProd.id
+                })
+              }
+              const updatedTarget: DBProduct = {
+                ...targetProd,
+                colorVariants: targetVariants,
+                colors: targetVariants.map(v => v.color)
+              }
+              onSaveProduct(updatedTarget)
+            }
+          }
+        }
+      })
+    }
+
     if (soundEnabled) playNotificationSound('success')
     showToast(`✓ Product "${finalProd.name}" saved in "${effectiveCat}"!`)
     setEditingProd(null)
@@ -915,11 +1026,10 @@ export default function AdminPanel({
 
             {/* Supabase Realtime Telemetry Indicator */}
             <div className="flex items-center gap-2">
-              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                isConfigured && isConnected
-                  ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-500/40'
-                  : 'bg-amber-950/80 text-amber-300 border border-amber-500/40'
-              }`}>
+              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${isConfigured && isConnected
+                ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-500/40'
+                : 'bg-amber-950/80 text-amber-300 border border-amber-500/40'
+                }`}>
                 <span className={`w-2 h-2 rounded-full ${isConfigured && isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
                 <span>{isConfigured && isConnected ? 'Supabase Live WebSocket' : 'Local Fallback Storage'}</span>
               </span>
@@ -937,9 +1047,8 @@ export default function AdminPanel({
             <button
               onClick={() => setSoundEnabled(!soundEnabled)}
               title={soundEnabled ? 'Mute Audio Alerts' : 'Enable Audio Chimes'}
-              className={`p-2 rounded-lg text-xs font-semibold transition-colors border ${
-                soundEnabled ? 'bg-zinc-800 border-zinc-700 text-zinc-200 hover:bg-zinc-700' : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
-              }`}
+              className={`p-2 rounded-lg text-xs font-semibold transition-colors border ${soundEnabled ? 'bg-zinc-800 border-zinc-700 text-zinc-200 hover:bg-zinc-700' : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
+                }`}
             >
               {soundEnabled ? '🔔 Sound ON' : '🔕 Muted'}
             </button>
@@ -1010,18 +1119,16 @@ export default function AdminPanel({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex overflow-x-auto no-scrollbar gap-1 sm:gap-3 text-xs font-bold">
           <button
             onClick={() => setActiveTab('overview')}
-            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${
-              activeTab === 'overview' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
-            }`}
+            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'overview' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
+              }`}
           >
             <span>📊 Telemetry</span>
           </button>
 
           <button
             onClick={() => setActiveTab('inventory')}
-            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${
-              activeTab === 'inventory' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
-            }`}
+            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'inventory' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
+              }`}
           >
             <span>👗 Products & Bulk Ops</span>
             <span className="bg-zinc-100 text-zinc-700 text-[10px] px-1.5 py-0.5 rounded-full font-mono">{products.length}</span>
@@ -1035,9 +1142,8 @@ export default function AdminPanel({
 
           <button
             onClick={() => setActiveTab('photos')}
-            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${
-              activeTab === 'photos' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
-            }`}
+            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'photos' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
+              }`}
           >
             <span>📸 Bulk Photo Studio</span>
             <span className="bg-purple-100 text-purple-700 text-[10px] px-1.5 py-0.5 rounded-full font-bold">Multi-Upload</span>
@@ -1045,9 +1151,8 @@ export default function AdminPanel({
 
           <button
             onClick={() => setActiveTab('categories')}
-            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${
-              activeTab === 'categories' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
-            }`}
+            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'categories' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
+              }`}
           >
             <span>🗂️ Categories Hub</span>
             <span className="bg-zinc-100 text-zinc-700 text-[10px] px-1.5 py-0.5 rounded-full font-mono">{categories.length}</span>
@@ -1055,9 +1160,8 @@ export default function AdminPanel({
 
           <button
             onClick={() => setActiveTab('orders')}
-            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${
-              activeTab === 'orders' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
-            }`}
+            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'orders' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
+              }`}
           >
             <span>📋 Orders & Logistics</span>
             <span className="bg-zinc-100 text-zinc-700 text-[10px] px-1.5 py-0.5 rounded-full font-mono">{orders.length}</span>
@@ -1068,9 +1172,8 @@ export default function AdminPanel({
 
           <button
             onClick={() => setActiveTab('payments')}
-            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${
-              activeTab === 'payments' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
-            }`}
+            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'payments' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
+              }`}
           >
             <span>💳 Razorpay Stream</span>
             <span className="bg-zinc-100 text-zinc-700 text-[10px] px-1.5 py-0.5 rounded-full font-mono">{payments.length}</span>
@@ -1078,9 +1181,8 @@ export default function AdminPanel({
 
           <button
             onClick={() => setActiveTab('reviews')}
-            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${
-              activeTab === 'reviews' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
-            }`}
+            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'reviews' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
+              }`}
           >
             <span>⭐ Reviews</span>
             <span className="bg-zinc-100 text-zinc-700 text-[10px] px-1.5 py-0.5 rounded-full font-mono">{reviews.length}</span>
@@ -1088,18 +1190,16 @@ export default function AdminPanel({
 
           <button
             onClick={() => setActiveTab('coupons')}
-            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${
-              activeTab === 'coupons' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
-            }`}
+            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'coupons' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
+              }`}
           >
             <span>🏷️ Coupons</span>
           </button>
 
           <button
             onClick={() => setActiveTab('system')}
-            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${
-              activeTab === 'system' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
-            }`}
+            className={`py-3.5 px-3 border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'system' ? 'border-black text-black' : 'border-transparent text-zinc-500 hover:text-black'
+              }`}
           >
             <span>⚡ Diagnostics</span>
           </button>
@@ -1605,9 +1705,8 @@ export default function AdminPanel({
                               {/* Stock */}
                               <td className="p-3">
                                 <div className="flex items-center gap-2">
-                                  <span className={`inline-block w-2 h-2 rounded-full ${
-                                    stock <= 0 ? 'bg-red-500' : stock <= 20 ? 'bg-amber-500' : 'bg-emerald-500'
-                                  }`} />
+                                  <span className={`inline-block w-2 h-2 rounded-full ${stock <= 0 ? 'bg-red-500' : stock <= 20 ? 'bg-amber-500' : 'bg-emerald-500'
+                                    }`} />
                                   <input
                                     type="number"
                                     defaultValue={stock}
@@ -1684,9 +1783,8 @@ export default function AdminPanel({
                   return (
                     <div
                       key={p.id}
-                      className={`bg-white rounded-xl border p-2.5 flex flex-col justify-between relative transition-all ${
-                        isSelected ? 'border-black ring-2 ring-black/20' : 'border-zinc-200 hover:border-zinc-300'
-                      }`}
+                      className={`bg-white rounded-xl border p-2.5 flex flex-col justify-between relative transition-all ${isSelected ? 'border-black ring-2 ring-black/20' : 'border-zinc-200 hover:border-zinc-300'
+                        }`}
                     >
                       <div className="absolute top-2 left-2 z-10">
                         <input
@@ -1935,16 +2033,14 @@ export default function AdminPanel({
                           prev.includes(photo.url) ? prev.filter(u => u !== photo.url) : [...prev, photo.url]
                         )
                       }}
-                      className={`group relative aspect-[3/4] bg-zinc-100 rounded-xl overflow-hidden cursor-pointer border-2 transition-all ${
-                        isSelected ? 'border-purple-600 ring-2 ring-purple-400' : 'border-transparent hover:border-zinc-300'
-                      }`}
+                      className={`group relative aspect-[3/4] bg-zinc-100 rounded-xl overflow-hidden cursor-pointer border-2 transition-all ${isSelected ? 'border-purple-600 ring-2 ring-purple-400' : 'border-transparent hover:border-zinc-300'
+                        }`}
                     >
                       <img src={photo.url} alt={photo.name} className="w-full h-full object-cover" />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/20 opacity-0 group-hover:opacity-100 transition-opacity p-2 flex flex-col justify-between">
                         <div className="flex justify-end">
-                          <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center text-[9px] ${
-                            isSelected ? 'bg-purple-600 border-white text-white font-bold' : 'border-white bg-black/40'
-                          }`}>
+                          <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center text-[9px] ${isSelected ? 'bg-purple-600 border-white text-white font-bold' : 'border-white bg-black/40'
+                            }`}>
                             {isSelected ? '✓' : ''}
                           </span>
                         </div>
@@ -2188,13 +2284,12 @@ export default function AdminPanel({
                                 onUpdateOrderStatus(o.id!, e.target.value, o.payment_status, o.tracking_number)
                                 showToast(`Order #${o.id?.substring(0, 6)} updated to ${e.target.value}`)
                               }}
-                              className={`text-[11px] font-bold rounded px-2 py-1 border ${
-                                o.status === 'Delivered' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' :
+                              className={`text-[11px] font-bold rounded px-2 py-1 border ${o.status === 'Delivered' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' :
                                 o.status === 'Shipped' ? 'bg-blue-50 border-blue-300 text-blue-800' :
-                                o.status === 'Packed' ? 'bg-amber-50 border-amber-300 text-amber-800' :
-                                o.status === 'Cancelled' ? 'bg-red-50 border-red-300 text-red-800' :
-                                'bg-zinc-100 border-zinc-300 text-zinc-800'
-                              }`}
+                                  o.status === 'Packed' ? 'bg-amber-50 border-amber-300 text-amber-800' :
+                                    o.status === 'Cancelled' ? 'bg-red-50 border-red-300 text-red-800' :
+                                      'bg-zinc-100 border-zinc-300 text-zinc-800'
+                                }`}
                             >
                               <option value="Processing">Processing</option>
                               <option value="Packed">Packed</option>
@@ -2284,10 +2379,9 @@ export default function AdminPanel({
                         <td className="p-3 uppercase text-[10px] font-bold text-zinc-600">{p.payment_method}</td>
                         <td className="p-3 font-bold text-zinc-900">₹{p.amount}</td>
                         <td className="p-3">
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            p.status === 'captured' ? 'bg-emerald-100 text-emerald-800' :
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${p.status === 'captured' ? 'bg-emerald-100 text-emerald-800' :
                             p.status === 'refunded' ? 'bg-red-100 text-red-800' : 'bg-zinc-100 text-zinc-800'
-                          }`}>
+                            }`}>
                             {p.status}
                           </span>
                         </td>
@@ -2437,9 +2531,8 @@ export default function AdminPanel({
                     if (productFormError) setProductFormError(null)
                   }}
                   placeholder="e.g. Signature Italian 4-Way Flare Pants"
-                  className={`w-full text-xs border rounded-lg px-3 py-2 font-medium focus:border-black ${
-                    productFormError ? 'border-red-500 bg-red-50/50' : 'border-zinc-300'
-                  }`}
+                  className={`w-full text-xs border rounded-lg px-3 py-2 font-medium focus:border-black ${productFormError ? 'border-red-500 bg-red-50/50' : 'border-zinc-300'
+                    }`}
                 />
               </div>
 
@@ -2701,6 +2794,222 @@ export default function AdminPanel({
                   <option value="RESTOCKED">RESTOCKED</option>
                   <option value="SALE">SALE</option>
                 </select>
+              </div>
+
+              {/* 🎨 Product Colors & Color Variant Linking */}
+              <div className="sm:col-span-2 bg-gradient-to-br from-zinc-50 to-stone-50 border border-zinc-300/80 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-lg">🎨</span>
+                      <label className="text-xs font-black uppercase tracking-wider text-zinc-900">
+                        Product Colors & Variant Linking ({getEditingProdVariants().length})
+                      </label>
+                      <span className="text-[10px] bg-black text-white px-2 py-0.5 rounded-full font-bold">
+                        Realtime Live
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 mt-0.5">
+                      Select any color to add it to this SKU in realtime. You can link any color to another product (e.g. click Green on Yellow product to open the Green product on storefront)!
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="flex items-center gap-1.5 text-[11px] text-zinc-600 cursor-pointer bg-white border border-zinc-200 px-2.5 py-1 rounded-lg hover:border-black transition-colors">
+                      <input
+                        type="checkbox"
+                        checked={autoSyncReverseLinks}
+                        onChange={e => setAutoSyncReverseLinks(e.target.checked)}
+                        className="rounded text-black"
+                      />
+                      <span className="font-medium">Auto-link back both ways</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Active Colors on this Product */}
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-zinc-700 flex items-center justify-between">
+                    <span>Active Colors on this SKU:</span>
+                    {getEditingProdVariants().length === 0 && (
+                      <span className="text-xs text-amber-600 font-medium">⚠️ No colors added yet. Pick from palette below.</span>
+                    )}
+                  </div>
+
+                  {getEditingProdVariants().length > 0 && (
+                    <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                      {getEditingProdVariants().map((variant, idx) => {
+                        const linkedProduct = products.find(p => p.id === variant.productId)
+                        return (
+                          <div
+                            key={`${variant.color}-${idx}`}
+                            className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 bg-white border border-zinc-200 p-2.5 rounded-xl shadow-2xs hover:border-zinc-300 transition-colors"
+                          >
+                            {/* Color Preview & Native Picker */}
+                            <div className="flex items-center gap-2 shrink-0">
+                              <div className="relative group">
+                                <div
+                                  className="w-8 h-8 rounded-full border-2 border-white shadow-md ring-1 ring-zinc-300"
+                                  style={{ backgroundColor: variant.color }}
+                                />
+                                <input
+                                  type="color"
+                                  value={variant.color.startsWith('#') && variant.color.length === 7 ? variant.color : '#000000'}
+                                  onChange={e => handleUpdateVariantProperty(idx, { color: e.target.value })}
+                                  className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                                  title="Click to adjust hex color"
+                                />
+                              </div>
+                              <input
+                                type="text"
+                                value={variant.label || ''}
+                                placeholder="Color Name (e.g. Sage Green)"
+                                onChange={e => handleUpdateVariantProperty(idx, { label: e.target.value })}
+                                className="w-28 text-xs font-semibold text-zinc-800 border border-zinc-200 rounded-lg px-2 py-1.5 focus:border-black"
+                              />
+                              <span className="text-[10px] font-mono text-zinc-400 bg-zinc-100 px-1.5 py-1 rounded">
+                                {variant.color}
+                              </span>
+                            </div>
+
+                            {/* Product Linking Dropdown */}
+                            <div className="flex-1 min-w-[220px]">
+                              <div className="relative">
+                                <select
+                                  value={variant.productId || ''}
+                                  onChange={e => {
+                                    const val = e.target.value ? Number(e.target.value) : undefined
+                                    handleUpdateVariantProperty(idx, { productId: val })
+                                  }}
+                                  className={`w-full text-xs rounded-lg px-2.5 py-1.5 border font-medium truncate ${variant.productId
+                                    ? 'border-indigo-400 bg-indigo-50/60 text-indigo-950 font-semibold ring-1 ring-indigo-200'
+                                    : 'border-zinc-200 text-zinc-600 bg-zinc-50/50'
+                                    }`}
+                                >
+                                  <option value="">🔗 Link to another product SKU... (Optional)</option>
+                                  {products
+                                    .filter(p => p.id !== editingProd.id)
+                                    .map(p => (
+                                      <option key={p.id} value={p.id}>
+                                        #{p.id} - {p.name} (₹{p.price})
+                                      </option>
+                                    ))}
+                                </select>
+                              </div>
+                              {linkedProduct && (
+                                <div className="flex items-center gap-1.5 mt-1 text-[11px] text-indigo-700 font-medium">
+                                  <span>✓ Linked:</span>
+                                  <span className="truncate max-w-[220px] font-bold underline">{linkedProduct.name}</span>
+                                  <span className="text-zinc-400">• Customer clicking this swatch opens this product!</span>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Remove Button */}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveColorFromEditingProd(variant.color)}
+                              className="p-1.5 text-zinc-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors shrink-0"
+                              title="Remove color"
+                            >
+                              🗑️
+                            </button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Preset Color Palette Quick Pick */}
+                <div className="space-y-1.5 pt-2 border-t border-zinc-200">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-700">
+                      ⚡ Quick Add from Activewear Color Palette:
+                    </span>
+                    <span className="text-[10px] text-zinc-400">Click any color to add realtime</span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1.5 bg-white rounded-xl border border-zinc-200">
+                    {COLOR_PALETTE_PRESETS.map(preset => {
+                      const isAlreadyAdded = getEditingProdVariants().some(
+                        v => v.color.toLowerCase() === preset.color.toLowerCase()
+                      )
+                      // Check if there is a product in catalog that matches this preset name
+                      const matchingProd = products.find(
+                        p => p.id !== editingProd.id && p.name.toLowerCase().includes(preset.label.toLowerCase())
+                      )
+
+                      return (
+                        <button
+                          key={preset.color + preset.label}
+                          type="button"
+                          disabled={isAlreadyAdded}
+                          onClick={() => {
+                            handleAddColorToEditingProd(preset.color, preset.label, matchingProd?.id)
+                          }}
+                          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-all ${isAlreadyAdded
+                            ? 'opacity-40 bg-zinc-100 border-zinc-200 text-zinc-400 cursor-not-allowed'
+                            : 'bg-white hover:bg-zinc-50 border-zinc-200 hover:border-black text-zinc-700 hover:shadow-xs active:scale-95 cursor-pointer'
+                            }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-black/15 shadow-2xs shrink-0"
+                            style={{ backgroundColor: preset.color }}
+                          />
+                          <span>{preset.label}</span>
+                          {matchingProd && !isAlreadyAdded && (
+                            <span className="text-[9px] bg-indigo-100 text-indigo-700 px-1 rounded font-bold" title={`Matches "${matchingProd.name}"`}>
+                              Auto-link
+                            </span>
+                          )}
+                          {isAlreadyAdded && <span className="text-[9px] text-zinc-400">✓</span>}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Add Custom Color Section */}
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-200">
+                  <span className="text-[11px] font-bold text-zinc-700">+ Custom Color:</span>
+                  <div className="flex items-center gap-1.5">
+                    <div className="relative">
+                      <input
+                        type="color"
+                        value={customColorInput}
+                        onChange={e => setCustomColorInput(e.target.value)}
+                        className="w-7 h-7 rounded-lg border border-zinc-300 cursor-pointer p-0.5 bg-white"
+                        title="Pick custom color"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={customColorInput}
+                      onChange={e => setCustomColorInput(e.target.value)}
+                      placeholder="#Hex"
+                      className="w-20 text-xs font-mono border border-zinc-300 rounded-lg px-2 py-1 focus:border-black"
+                    />
+                    <input
+                      type="text"
+                      value={customColorLabel}
+                      onChange={e => setCustomColorLabel(e.target.value)}
+                      placeholder="Color Name (e.g. Sage Green)"
+                      className="w-40 text-xs border border-zinc-300 rounded-lg px-2 py-1 focus:border-black"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!customColorInput) return
+                        const label = customColorLabel.trim() || getColorName(customColorInput) || customColorInput
+                        handleAddColorToEditingProd(customColorInput, label)
+                        setCustomColorLabel('')
+                      }}
+                      className="px-3 py-1 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
+                    >
+                      Add Color
+                    </button>
+                  </div>
+                </div>
               </div>
 
               {/* Multi-Photo Gallery for Product */}
@@ -3267,7 +3576,7 @@ export default function AdminPanel({
                             {cat.subCategories.map(sc => {
                               const subCount = products.filter(
                                 p => (p.category || '').toLowerCase() === cat.name.toLowerCase() &&
-                                     (p.subCategory || p.sub_category || '').toLowerCase() === sc.toLowerCase()
+                                  (p.subCategory || p.sub_category || '').toLowerCase() === sc.toLowerCase()
                               ).length
                               return (
                                 <span
@@ -3451,7 +3760,7 @@ export default function AdminPanel({
               Copy this SQL script into your Supabase SQL Editor to enable real-time replication for products, categories, orders, and reviews.
             </p>
             <pre className="bg-zinc-950 text-emerald-400 p-4 rounded-xl text-[11px] font-mono max-h-72 overflow-y-auto">
-{`-- Products Table
+              {`-- Products Table
 CREATE TABLE IF NOT EXISTS public.products (
     id BIGINT PRIMARY KEY,
     name TEXT NOT NULL,

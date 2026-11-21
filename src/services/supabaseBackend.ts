@@ -1,5 +1,11 @@
 import { supabase, isSupabaseConfigured, getOrCreateSessionId } from '../lib/supabase'
 
+export interface ColorVariant {
+  color: string
+  label?: string
+  productId?: number
+}
+
 export interface DBProduct {
   id: number
   name: string
@@ -11,6 +17,7 @@ export interface DBProduct {
   imgId: string
   images?: string[]
   colors: string[]
+  colorVariants?: ColorVariant[]
   sizes?: string[]
   category: string
   subCategory?: string

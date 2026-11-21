@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react'
 import { useRealtimeBackend } from './hooks/useRealtimeBackend'
 import { DBProduct, DBReview, DBOrder, DBPayment, DBCategory } from './services/supabaseBackend'
-import { LIVE_PRODUCTS } from './services/catalogData'
+import { LIVE_PRODUCTS, getProductSizes } from './services/catalogData'
+import { getColorName, getProductSelfColor } from './services/colorService'
+import type { ColorVariant } from './services/colorService'
 
 const AdminPanel = lazy(() => import('./components/AdminPanel'))
 const SizeGuideModal = lazy(() => import('./components/SizeGuideModal'))
@@ -24,6 +26,7 @@ interface Product {
   imgId: string
   images?: string[]
   colors: string[]
+  colorVariants?: ColorVariant[]
   sizes?: string[]
   category: string
   subCategory?: string
@@ -532,7 +535,7 @@ function WishlistDrawer({
                         <div className="flex items-center gap-1.5">
                           <span className="text-[10px] text-gray-400 font-medium">Size:</span>
                           <div className="flex gap-1">
-                            {(p.sizes || SIZES).slice(0, 4).map(sz => (
+                            {getProductSizes(p).slice(0, 5).map(sz => (
                               <button
                                 key={sz}
                                 onClick={() => handleSizeChange(p.id, sz)}
@@ -1758,15 +1761,131 @@ function PDPPage({
   onToggleWishlist: (id: number) => void
   onAddReview: (prodName: string, name: string, text: string, rating: number, prodId?: number) => void
 }) {
+  const selfColor = getProductSelfColor(product)
   const [selectedSize, setSelectedSize] = useState('M')
-  const [selectedColor, setSelectedColor] = useState(product.colors[0] ?? '#111')
+  const [selectedColor, setSelectedColor] = useState(() => selfColor)
   const [activeImageId, setActiveImageId] = useState(() => {
     return isValidImg(product.imgId) ? product.imgId : (product.images?.find(isValidImg) || '')
   })
   const [pincode, setPincode] = useState('')
   const [deliveryMsg, setDeliveryMsg] = useState('')
-  const [openAccordion, setOpenAccordion] = useState<'fabric' | 'fit' | 'shipping' | null>('fabric')
   const [showSizeGuide, setShowSizeGuide] = useState(false)
+  const [descTab, setDescTab] = useState<'features' | 'fabric' | 'function' | 'shipping'>('features')
+
+  // Parse points from product.description or use curated luxury athletic points
+  const rawBullets = useMemo(() => {
+    if (!product.description) return []
+    return product.description
+      .split('\n')
+      .map(line => line.replace(/^[•\-\*]\s*/, '').trim())
+      .filter(line => line.length > 0)
+  }, [product.description])
+
+  const featurePoints = useMemo(() => {
+    if (rawBullets.length >= 3) return rawBullets
+    return [
+      'Seamless construction for smooth finish',
+      'High-waisted fit for support and shaping',
+      'Sweat-wicking fabric keeps you dry',
+      'Squatproof design for full coverage'
+    ]
+  }, [rawBullets])
+
+  const fabricPoints = [
+    'Peach-soft finish',
+    '4-way stretch support',
+    'No colour bleeding',
+    'Durable after washes'
+  ]
+
+  const functionPoints = [
+    'Everyday wear',
+    'Gym & cardio',
+    'Yoga & movement',
+    'Weights & HIIT'
+  ]
+
+  // Immediate state synchronization on product switch (0ms delay)
+  const [prevId, setPrevId] = useState(product.id)
+  if (product.id !== prevId) {
+    setPrevId(product.id)
+    setSelectedColor(selfColor)
+    setActiveImageId(isValidImg(product.imgId) ? product.imgId : (product.images?.find(isValidImg) || ''))
+  }
+
+  // Re-sync on product navigation without jarring scroll jumps
+  useEffect(() => {
+    setSelectedColor(selfColor)
+    setActiveImageId(isValidImg(product.imgId) ? product.imgId : (product.images?.find(isValidImg) || ''))
+  }, [product.id, selfColor])
+
+  const colorVariantsList = useMemo(() => {
+    let list: ColorVariant[] = []
+    // 1. If product has explicit colorVariants
+    if (Array.isArray(product.colorVariants) && product.colorVariants.length > 0) {
+      list = product.colorVariants.map(v => ({
+        ...v,
+        label: v.label || getColorName(v.color) || v.color
+      }))
+    } else {
+      // 2. Otherwise auto-derive from product.colors and resolve cross-product links automatically!
+      list = (product.colors || ['#111111']).map(c => {
+        const cClean = c.toLowerCase().trim()
+        const cLabel = getColorName(c)
+        // Check if another product in catalog matches this color
+        const matchingProd = products.find(p => {
+          if (Number(p.id) === Number(product.id)) return false
+          if (p.colors?.some(pc => pc.toLowerCase().trim() === cClean)) return true
+          if (p.colorVariants?.some(cv => cv.color.toLowerCase().trim() === cClean)) return true
+          if (cLabel && p.name.toLowerCase().includes(cLabel.toLowerCase())) return true
+          return false
+        })
+        return {
+          color: c,
+          label: cLabel || c,
+          productId: matchingProd ? matchingProd.id : undefined
+        }
+      })
+    }
+
+    // Ensure the product's OWN selfColor is first in the list
+    const selfIdx = list.findIndex(v => v.color.toLowerCase() === selfColor.toLowerCase())
+    if (selfIdx > 0) {
+      const [selfItem] = list.splice(selfIdx, 1)
+      list.unshift(selfItem)
+    }
+    return list
+  }, [product, products, selfColor])
+
+  const activeColorObj = colorVariantsList.find(v => v.color.toLowerCase() === selectedColor.toLowerCase())
+  const activeColorTitle = activeColorObj?.label || getColorName(selectedColor) || selectedColor
+
+  const handleColorSelect = (variant: ColorVariant) => {
+    setSelectedColor(variant.color)
+
+    // 1. Check direct variant.productId
+    let targetProd = variant.productId && Number(variant.productId) !== Number(product.id)
+      ? products.find(p => Number(p.id) === Number(variant.productId))
+      : undefined
+
+    // 2. Auto-match by color hex or color name if not directly linked
+    if (!targetProd) {
+      const vColor = variant.color.toLowerCase().trim()
+      const vLabel = (variant.label || getColorName(variant.color) || '').toLowerCase().trim()
+
+      targetProd = products.find(p => {
+        if (Number(p.id) === Number(product.id)) return false
+        if (p.colors?.some(c => c.toLowerCase().trim() === vColor)) return true
+        if (p.colorVariants?.some(cv => cv.color.toLowerCase().trim() === vColor)) return true
+        if (vLabel && p.name.toLowerCase().includes(vLabel)) return true
+        return false
+      })
+    }
+
+    if (targetProd) {
+      onView(targetProd)
+    }
+  }
 
   // Inline PDP review modal
   const [showRevModal, setShowRevModal] = useState(false)
@@ -1911,16 +2030,27 @@ function PDPPage({
 
           {/* Color Selector */}
           <div>
-            <p className="text-xs font-bold mb-2.5 tracking-wider text-zinc-900">COLOR: <span className="font-normal text-zinc-500">{selectedColor}</span></p>
-            <div className="flex gap-2.5">
-              {product.colors.map((c, i) => (
-                <button
-                  key={i}
-                  onClick={() => setSelectedColor(c)}
-                  style={{ background: c }}
-                  className={`w-8 h-8 rounded-full border-2 transition-transform cursor-pointer ${selectedColor === c ? 'border-zinc-950 scale-110 ring-2 ring-zinc-950/20' : 'border-transparent hover:scale-105'}`}
-                />
-              ))}
+            <p className="text-xs font-bold mb-2.5 tracking-wider text-zinc-900">
+              COLOR: <span className="font-semibold text-zinc-600 uppercase">{activeColorTitle}</span>
+            </p>
+            <div className="flex flex-wrap gap-2.5 items-center">
+              {colorVariantsList.map((cv, i) => {
+                const isSelected = selectedColor.toLowerCase() === cv.color.toLowerCase()
+                return (
+                  <button
+                    key={`${cv.color}-${i}`}
+                    type="button"
+                    onClick={() => handleColorSelect(cv)}
+                    style={{ backgroundColor: cv.color }}
+                    title={cv.label ? `${cv.label} (${cv.color})` : cv.color}
+                    className={`w-9 h-9 rounded-full border-2 transition-transform duration-100 cursor-pointer ${
+                      isSelected
+                        ? 'border-zinc-950 scale-110 ring-2 ring-zinc-950/30 shadow-md'
+                        : 'border-zinc-300 hover:scale-105 hover:border-zinc-500'
+                    }`}
+                  />
+                )
+              })}
             </div>
           </div>
 
@@ -1937,8 +2067,8 @@ function PDPPage({
                 <span>Size Guide</span>
               </button>
             </div>
-            <div className={`grid gap-2 ${(product.sizes || SIZES).length > 6 ? 'grid-cols-7' : 'grid-cols-6'}`}>
-              {(product.sizes || SIZES).map(s => (
+            <div className={`grid gap-2 ${getProductSizes(product).length > 6 ? 'grid-cols-4 sm:grid-cols-7' : 'grid-cols-5 sm:grid-cols-6'}`}>
+              {getProductSizes(product).map(s => (
                 <button
                   key={s}
                   onClick={() => setSelectedSize(s)}
@@ -2001,50 +2131,165 @@ function PDPPage({
             )}
           </div>
 
-          {/* Product Details Accordion */}
-          <div className="border-t border-zinc-200 pt-4 divide-y divide-zinc-100 text-xs">
-            <div className="py-3.5">
+          {/* ─── Premium Tabbed Product Description (As Requested in Design Reference) ─── */}
+          <div className="border-t border-zinc-200/80 pt-6 mt-2 space-y-4">
+            {/* Tab Navigation Pills */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
               <button
-                onClick={() => setOpenAccordion(openAccordion === 'fabric' ? null : 'fabric')}
-                className="w-full flex justify-between items-center font-bold text-left text-zinc-900 cursor-pointer"
+                type="button"
+                onClick={() => setDescTab('features')}
+                className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-[10px] sm:text-xs font-black tracking-wider uppercase transition-all cursor-pointer shrink-0 ${
+                  descTab === 'features'
+                    ? 'bg-zinc-950 text-white shadow-sm'
+                    : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900'
+                }`}
               >
-                <span>FABRIC & MATERIAL SPECIFICATIONS</span>
-                <span className="text-zinc-400">{openAccordion === 'fabric' ? '−' : '+'}</span>
+                PRODUCT FEATURES
               </button>
-              {openAccordion === 'fabric' && (
-                <p className="mt-2.5 text-zinc-600 leading-relaxed font-light whitespace-pre-line">
-                  {product.description || 'Crafted with 80% Micro-Poly and 20% Elastane. 4-way mechanical stretch, anti-odor silver ion finish, and quick moisture evacuation.'}
-                </p>
-              )}
-            </div>
-            <div className="py-3.5">
               <button
-                onClick={() => setOpenAccordion(openAccordion === 'fit' ? null : 'fit')}
-                className="w-full flex justify-between items-center font-bold text-left text-zinc-900 cursor-pointer"
+                type="button"
+                onClick={() => setDescTab('fabric')}
+                className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-[10px] sm:text-xs font-black tracking-wider uppercase transition-all cursor-pointer shrink-0 ${
+                  descTab === 'fabric'
+                    ? 'bg-zinc-950 text-white shadow-sm'
+                    : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900'
+                }`}
               >
-                <span>FIT & SIZING RECOMMENDATIONS</span>
-                <span className="text-zinc-400">{openAccordion === 'fit' ? '−' : '+'}</span>
+                FABRIC
               </button>
-              {openAccordion === 'fit' && (
-                <p className="mt-2.5 text-zinc-600 leading-relaxed font-light">
-                  True to size. Model is 5'8" and wearing size S. For a compression athletic fit, choose your exact size. For a relaxed lounge feel, consider sizing up.
-                </p>
-              )}
-            </div>
-            <div className="py-3.5">
               <button
-                onClick={() => setOpenAccordion(openAccordion === 'shipping' ? null : 'shipping')}
-                className="w-full flex justify-between items-center font-bold text-left text-zinc-900 cursor-pointer"
+                type="button"
+                onClick={() => setDescTab('function')}
+                className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-[10px] sm:text-xs font-black tracking-wider uppercase transition-all cursor-pointer shrink-0 ${
+                  descTab === 'function'
+                    ? 'bg-zinc-950 text-white shadow-sm'
+                    : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900'
+                }`}
               >
-                <span>FREE SHIPPING & DELIVERY IN 7-10 DAYS</span>
-                <span className="text-zinc-400">{openAccordion === 'shipping' ? '−' : '+'}</span>
+                FUNCTION
               </button>
-              {openAccordion === 'shipping' && (
-                <p className="mt-2.5 text-zinc-600 leading-relaxed font-light">
-                  Free express shipping on prepaid orders over ₹999. Standard delivery within 7-10 business days across India.
-                </p>
-              )}
+              <button
+                type="button"
+                onClick={() => setDescTab('shipping')}
+                className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-[10px] sm:text-xs font-black tracking-wider uppercase transition-all cursor-pointer shrink-0 ${
+                  descTab === 'shipping'
+                    ? 'bg-zinc-950 text-white shadow-sm'
+                    : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900'
+                }`}
+              >
+                SHIPPING & CARE
+              </button>
             </div>
+
+            {/* Tab 1: PRODUCT FEATURES (Image 1 Theme - Light card, bold title, divided bullets, black tags) */}
+            {descTab === 'features' && (
+              <div className="bg-[#f7f7f8] rounded-3xl p-6 sm:p-7 border border-zinc-200/70 shadow-2xs animate-in fade-in duration-150">
+                <h4 className="text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950 mb-4 font-sans">
+                  Seamless Fit
+                </h4>
+                <div className="divide-y divide-zinc-200">
+                  {featurePoints.map((point, idx) => (
+                    <div key={idx} className="py-3.5 flex items-start gap-2.5 text-zinc-700 text-xs sm:text-[13px] font-medium leading-relaxed">
+                      <span className="text-zinc-900 select-none font-black text-sm leading-none mt-0.5">•</span>
+                      <span>{point}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2 pt-6">
+                  <span className="bg-zinc-950 text-white text-[10px] font-black uppercase tracking-wider px-4 py-1.5 rounded-full shadow-xs">
+                    SEAMLESS
+                  </span>
+                  <span className="bg-zinc-950 text-white text-[10px] font-black uppercase tracking-wider px-4 py-1.5 rounded-full shadow-xs">
+                    SQUATPROOF
+                  </span>
+                  <span className="bg-zinc-950 text-white text-[10px] font-black uppercase tracking-wider px-4 py-1.5 rounded-full shadow-xs">
+                    SWEAT-WICKING
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Tab 2: FABRIC (Image 2 Theme - DARK BLACK card, HUNNITHUG brand, white tags) */}
+            {descTab === 'fabric' && (
+              <div className="bg-[#18181b] text-white rounded-3xl p-6 sm:p-7 shadow-lg border border-zinc-800 animate-in fade-in duration-150">
+                <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-1">
+                  FABRIC
+                </p>
+                <h4 className="text-3xl sm:text-4xl font-black tracking-tight text-white mb-4 uppercase font-sans">
+                  HUNNITHUG™
+                </h4>
+                <div className="divide-y divide-zinc-800">
+                  {fabricPoints.map((point, idx) => (
+                    <div key={idx} className="py-3.5 flex items-start gap-2.5 text-zinc-300 text-xs sm:text-[13px] font-medium leading-relaxed">
+                      <span className="text-zinc-100 select-none font-black text-sm leading-none mt-0.5">•</span>
+                      <span>{point}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2 pt-6">
+                  <span className="bg-white text-zinc-950 text-[10px] font-black uppercase tracking-wider px-4 py-1.5 rounded-full shadow-xs">
+                    80% POLYESTER
+                  </span>
+                  <span className="bg-white text-zinc-950 text-[10px] font-black uppercase tracking-wider px-4 py-1.5 rounded-full shadow-xs">
+                    20% SPANDEX
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Tab 3: FUNCTION (Image 3 Theme - Light card, Serif Italic title, divided bullets) */}
+            {descTab === 'function' && (
+              <div className="bg-[#f7f7f8] rounded-3xl p-6 sm:p-7 border border-zinc-200/70 shadow-2xs animate-in fade-in duration-150">
+                <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-zinc-500 mb-1">
+                  FUNCTION
+                </p>
+                <h4 className="text-3xl sm:text-4xl font-serif italic text-zinc-950 mb-4 font-normal">
+                  No Layering Needed
+                </h4>
+                <div className="divide-y divide-zinc-200">
+                  {functionPoints.map((point, idx) => (
+                    <div key={idx} className="py-3.5 flex items-start gap-2.5 text-zinc-700 text-xs sm:text-[13px] font-medium leading-relaxed">
+                      <span className="text-zinc-900 select-none font-black text-sm leading-none mt-0.5">•</span>
+                      <span>{point}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Tab 4: SHIPPING & CARE */}
+            {descTab === 'shipping' && (
+              <div className="bg-[#f7f7f8] rounded-3xl p-6 sm:p-7 border border-zinc-200/70 shadow-2xs animate-in fade-in duration-150">
+                <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-zinc-500 mb-1">
+                  LOGISTICS & CARE
+                </p>
+                <h4 className="text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950 mb-4 font-sans">
+                  Doorstep Delivery & Care
+                </h4>
+                <div className="divide-y divide-zinc-200">
+                  <div className="py-3.5 flex items-start gap-2.5 text-zinc-700 text-xs sm:text-[13px] font-medium leading-relaxed">
+                    <span className="text-zinc-900 select-none font-black text-sm leading-none mt-0.5">•</span>
+                    <span>Free express shipping on prepaid orders over ₹999</span>
+                  </div>
+                  <div className="py-3.5 flex items-start gap-2.5 text-zinc-700 text-xs sm:text-[13px] font-medium leading-relaxed">
+                    <span className="text-zinc-900 select-none font-black text-sm leading-none mt-0.5">•</span>
+                    <span>Prompt dispatch with live tracking delivery within 7-10 business days</span>
+                  </div>
+                  <div className="py-3.5 flex items-start gap-2.5 text-zinc-700 text-xs sm:text-[13px] font-medium leading-relaxed">
+                    <span className="text-zinc-900 select-none font-black text-sm leading-none mt-0.5">•</span>
+                    <span>Machine wash cold on gentle cycle; do not bleach or tumble dry high</span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-6">
+                  <span className="bg-zinc-950 text-white text-[10px] font-black uppercase tracking-wider px-4 py-1.5 rounded-full shadow-xs">
+                    DELIVERY 7-10 DAYS
+                  </span>
+                  <span className="bg-zinc-950 text-white text-[10px] font-black uppercase tracking-wider px-4 py-1.5 rounded-full shadow-xs">
+                    PREPAID DISPATCH
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -2193,7 +2438,7 @@ function PDPPage({
             onChange={e => setSelectedSize(e.target.value)}
             className="text-xs font-bold border border-gray-300 rounded-lg px-2 py-2.5 bg-white focus:outline-none"
           >
-            {(product.sizes || SIZES).map(s => <option key={s} value={s}>{s}</option>)}
+            {getProductSizes(product).map(s => <option key={s} value={s}>{s}</option>)}
           </select>
           <button
             onClick={() => onAdd(product, selectedSize, selectedColor)}
@@ -3054,7 +3299,8 @@ export default function App() {
       imgId: p.imgId,
       images: p.images || [p.imgId],
       colors: p.colors,
-      sizes: p.sizes,
+      colorVariants: p.colorVariants,
+      sizes: getProductSizes(p),
       category: p.category,
       subCategory: p.subCategory || p.sub_category || '',
       sub_category: p.subCategory || p.sub_category || '',
@@ -3166,9 +3412,10 @@ export default function App() {
         return
       }
     }
+    const isPageSwitch = page !== targetPage
     setPage(targetPage)
     if (opts?.productId !== undefined) {
-      const prod = productsList.find(p => p.id === opts.productId)
+      const prod = productsList.find(p => Number(p.id) === Number(opts.productId))
       if (prod) setSelectedProduct(prod)
     }
     if (opts?.category !== undefined) {
@@ -3193,7 +3440,9 @@ export default function App() {
       const newUrl = (window.location.pathname || '/') + queryString + targetHash
       window.history.pushState({ page: targetPage, ...opts }, '', newUrl)
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    if (isPageSwitch) {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+    }
   }
 
   const handleBuyNow = (p: Product, size = 'M', color = p.colors[0] || '#111') => {
@@ -3213,6 +3462,7 @@ export default function App() {
   }
 
   const handleViewProduct = (p: Product) => {
+    setSelectedProduct(p)
     navigateTo('pdp', { productId: p.id })
   }
 

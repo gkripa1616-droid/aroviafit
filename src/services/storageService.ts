@@ -1,4 +1,6 @@
 import { DBProduct, DBCategory, DBOrder, DBPayment, DBReview, DEFAULT_TAXONOMY } from './supabaseBackend'
+import { getProductSizes, LIVE_PRODUCTS } from './catalogData'
+import { getProductSelfColor } from './colorService'
 
 const DB_NAME = 'arovia_fit_idb'
 const DB_VERSION = 1
@@ -88,17 +90,35 @@ export function onBroadcastEvent(event: string, callback: (payload?: any) => voi
   }
 }
 
-// Helper to sanitize corrupt/truncated image data
+// Helper to sanitize corrupt/truncated image data and enforce valid size & color matrix
 export function sanitizeProduct(p: DBProduct): DBProduct {
   const isCorrupted = (str?: string) => Boolean(str && str.startsWith('data:') && str.length < 200)
   const rawImgs = (Array.isArray(p.images) ? p.images : [p.imgId])
     .filter(u => u && typeof u === 'string' && !isCorrupted(u))
   const validImgs = Array.from(new Set(rawImgs))
   const validImgId = p.imgId && !isCorrupted(p.imgId) ? p.imgId : (validImgs[0] || '')
+
+  const defaultProd = LIVE_PRODUCTS?.find(lp => Number(lp.id) === Number(p.id))
+  const validColorVariants = Array.isArray(p.colorVariants) && p.colorVariants.length > 0
+    ? p.colorVariants
+    : (defaultProd?.colorVariants && defaultProd.colorVariants.length > 0 ? defaultProd.colorVariants : undefined)
+  let resolvedColors = validColorVariants
+    ? validColorVariants.map(v => v.color)
+    : (Array.isArray(p.colors) && p.colors.length > 0 ? p.colors : (defaultProd?.colors || ['#111111']))
+
+  const selfColor = getProductSelfColor({ ...p, colorVariants: validColorVariants, colors: resolvedColors })
+  const selfIdx = resolvedColors.findIndex(c => c.toLowerCase() === selfColor.toLowerCase())
+  if (selfIdx > 0) {
+    resolvedColors = [resolvedColors[selfIdx], ...resolvedColors.filter((_, i) => i !== selfIdx)]
+  }
+
   return {
     ...p,
     imgId: validImgId,
-    images: validImgs.length > 0 ? validImgs : (validImgId ? [validImgId] : [])
+    images: validImgs.length > 0 ? validImgs : (validImgId ? [validImgId] : []),
+    sizes: getProductSizes(p),
+    colors: resolvedColors,
+    colorVariants: validColorVariants
   }
 }
 
@@ -109,6 +129,7 @@ export function mergeProductsPreservingImages(currentList: DBProduct[], incoming
 
   return incomingList.map(incoming => {
     const existing = currentMap.get(Number(incoming.id))
+    const defaultProd = LIVE_PRODUCTS?.find(lp => Number(lp.id) === Number(incoming.id))
     if (!existing) return sanitizeProduct(incoming)
 
     const existingImgs = (Array.isArray(existing.images) ? existing.images : [existing.imgId])
@@ -119,12 +140,16 @@ export function mergeProductsPreservingImages(currentList: DBProduct[], incoming
     // If incoming has fewer images (e.g. from a quota-limited lightweight sync), retain the richer existing gallery!
     const effectiveImages = incomingImgs.length >= existingImgs.length ? incomingImgs : existingImgs
     const effectiveImgId = incoming.imgId || existing.imgId || effectiveImages[0] || ''
+    const effectiveVariants = (incoming.colorVariants && incoming.colorVariants.length > 0)
+      ? incoming.colorVariants
+      : (existing.colorVariants && existing.colorVariants.length > 0 ? existing.colorVariants : defaultProd?.colorVariants)
 
     return sanitizeProduct({
       ...existing,
       ...incoming,
       imgId: effectiveImgId,
-      images: effectiveImages.length > 0 ? effectiveImages : (effectiveImgId ? [effectiveImgId] : [])
+      images: effectiveImages.length > 0 ? effectiveImages : (effectiveImgId ? [effectiveImgId] : []),
+      colorVariants: effectiveVariants
     })
   })
 }
