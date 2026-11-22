@@ -357,9 +357,10 @@ export default function AdminPanel({
   const [editingProd, setEditingProd] = useState<DBProduct | null>(null)
   const [isNewProdModal, setIsNewProdModal] = useState(false)
   const [deleteConfirmProd, setDeleteConfirmProd] = useState<DBProduct | null>(null)
-  const [customColorInput, setCustomColorInput] = useState('#8a9a86')
+  const [customColorInput, setCustomColorInput] = useState('#3b82f6')
   const [customColorLabel, setCustomColorLabel] = useState('')
   const [autoSyncReverseLinks, setAutoSyncReverseLinks] = useState(true)
+  const variantsListRef = useRef<HTMLDivElement>(null)
   const [newImageUrlInput, setNewImageUrlInput] = useState('')
   const [isModalUploadingPhoto, setIsModalUploadingPhoto] = useState(false)
   const [modalUploadProgressText, setModalUploadProgressText] = useState('')
@@ -809,7 +810,7 @@ export default function AdminPanel({
     const cleanHex = hex.trim()
     const exists = currentVariants.some(v => v.color.toLowerCase() === cleanHex.toLowerCase())
     if (exists) {
-      showToast(`Color ${label || hex} is already added to this product`)
+      showToast(`⚠️ Color ${label || hex} is already added to this product`)
       return
     }
     const newVariant: ColorVariant = {
@@ -825,7 +826,14 @@ export default function AdminPanel({
       colors: updatedColors
     })
     if (soundEnabled) playNotificationSound('success')
-    showToast(`✓ Added color: ${newVariant.label}`)
+    showToast(`✓ Added color #${updatedVariants.length}: ${newVariant.label}`)
+
+    // Auto-scroll list to show the newly added color row
+    setTimeout(() => {
+      if (variantsListRef.current) {
+        variantsListRef.current.scrollTo({ top: variantsListRef.current.scrollHeight, behavior: 'smooth' })
+      }
+    }, 50)
   }
 
   const handleRemoveColorFromEditingProd = (hexToRemove: string) => {
@@ -2829,14 +2837,16 @@ export default function AdminPanel({
                 {/* Active Colors on this Product */}
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-zinc-700 flex items-center justify-between">
-                    <span>Active Colors on this SKU:</span>
-                    {getEditingProdVariants().length === 0 && (
+                    <span>Active Colors on this SKU ({getEditingProdVariants().length}):</span>
+                    {getEditingProdVariants().length === 0 ? (
                       <span className="text-xs text-amber-600 font-medium">⚠️ No colors added yet. Pick from palette below.</span>
+                    ) : (
+                      <span className="text-[11px] text-zinc-500 font-normal">✓ Unlimited colors supported (Add 4, 5, 8+)</span>
                     )}
                   </div>
 
                   {getEditingProdVariants().length > 0 && (
-                    <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                    <div ref={variantsListRef} className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1.5 scroll-smooth border border-zinc-200/80 rounded-2xl p-2 bg-zinc-50/40">
                       {getEditingProdVariants().map((variant, idx) => {
                         const linkedProduct = products.find(p => p.id === variant.productId)
                         return (
@@ -3003,10 +3013,20 @@ export default function AdminPanel({
                         const label = customColorLabel.trim() || getColorName(customColorInput) || customColorInput
                         handleAddColorToEditingProd(customColorInput, label)
                         setCustomColorLabel('')
+                        // Auto-cycle customColorInput to next unused palette color
+                        const currentVariants = getEditingProdVariants()
+                        const nextUnused = COLOR_PALETTE_PRESETS.find(p =>
+                          p.color.toLowerCase() !== customColorInput.toLowerCase() &&
+                          !currentVariants.some(v => v.color.toLowerCase() === p.color.toLowerCase())
+                        )
+                        if (nextUnused) {
+                          setCustomColorInput(nextUnused.color)
+                        }
                       }}
-                      className="px-3 py-1 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
+                      className="px-3.5 py-1.5 bg-zinc-950 hover:bg-black text-white text-xs font-bold rounded-lg shadow-xs transition-all cursor-pointer active:scale-95 flex items-center gap-1"
                     >
-                      Add Color
+                      <span>+</span>
+                      <span>Add Color</span>
                     </button>
                   </div>
                 </div>

@@ -21,7 +21,6 @@ export const COLOR_PALETTE_PRESETS = [
   { color: '#5c4033', label: 'Mocha' },
   { color: '#c19a6b', label: 'Camel' },
   // Greens & Earth
-  { color: '#879b87', label: 'Sage Green' },
   { color: '#8a9a86', label: 'Sage Green' },
   { color: '#1e3f20', label: 'Forest Green' },
   { color: '#2d5a27', label: 'Deep Green' },
@@ -40,7 +39,6 @@ export const COLOR_PALETTE_PRESETS = [
   { color: '#4a0e17', label: 'Wine' },
   { color: '#800000', label: 'Maroon' },
   { color: '#8b3a2b', label: 'Brick' },
-  { color: '#b35434', label: 'Brick' },
   { color: '#cc4e3b', label: 'Terracotta' },
   { color: '#dc2626', label: 'Crimson' },
   // Pinks & Purples
@@ -51,7 +49,6 @@ export const COLOR_PALETTE_PRESETS = [
   { color: '#e9d5ff', label: 'Lilac' },
   { color: '#581c87', label: 'Plum' },
   // Yellows & Oranges
-  { color: '#fde047', label: 'Butter Yellow' },
   { color: '#f5d77f', label: 'Butter Yellow' },
   { color: '#fef08a', label: 'Lemon' },
   { color: '#d97706', label: 'Mustard' },
