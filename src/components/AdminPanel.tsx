@@ -11,7 +11,7 @@ import {
 } from '../services/supabaseBackend'
 import { generateBlitzshipThermalLabel } from '../services/blitzshipService'
 import TrackingModal from './TrackingModal'
-import { COLOR_PALETTE_PRESETS, getColorName, ColorVariant } from '../services/colorService'
+import { COLOR_PALETTE_PRESETS, getColorName, ColorVariant, syncProductColorClusters } from '../services/colorService'
 
 // ─── Sound Notification Synthesizer (Native Web Audio API) ───────────────────
 function playNotificationSound(type: 'order' | 'payment' | 'alert' | 'success') {
@@ -861,6 +861,61 @@ export default function AdminPanel({
     })
   }
 
+  const [isSyncingFamily, setIsSyncingFamily] = useState(false)
+
+  const handleSyncFamilyVariantsNow = () => {
+    if (!editingProd) return
+    const currentVariants = getEditingProdVariants()
+    if (currentVariants.length === 0) {
+      showToast('⚠️ No colors to sync. Add colors first!')
+      return
+    }
+
+    setIsSyncingFamily(true)
+
+    // 1. Ensure all variants including current product's self color have productId set
+    const finalVariants = currentVariants.map(v => {
+      if (!v.productId) {
+        return { ...v, productId: editingProd.id }
+      }
+      return v
+    })
+
+    const updatedCurrentProd: DBProduct = {
+      ...editingProd,
+      colorVariants: finalVariants,
+      colors: finalVariants.map(v => v.color)
+    }
+
+    // 2. Build cluster of this product + all linked products
+    const tempCatalog = products.map(p => Number(p.id) === Number(updatedCurrentProd.id) ? updatedCurrentProd : p)
+    const syncedCatalog = syncProductColorClusters(tempCatalog)
+
+    const clusterProductIds = new Set<number>()
+    clusterProductIds.add(Number(updatedCurrentProd.id))
+    finalVariants.forEach(v => {
+      if (v.productId) clusterProductIds.add(Number(v.productId))
+    })
+
+    // 3. Save every product in the family cluster in real-time
+    let syncedCount = 0
+    syncedCatalog.forEach(p => {
+      if (clusterProductIds.has(Number(p.id))) {
+        onSaveProduct(p)
+        syncedCount++
+      }
+    })
+
+    const selfSynced = syncedCatalog.find(p => Number(p.id) === Number(updatedCurrentProd.id))
+    if (selfSynced) {
+      setEditingProd(selfSynced)
+    }
+
+    if (soundEnabled) playNotificationSound('success')
+    showToast(`⚡ Realtime Synced: All ${finalVariants.length} colors now available across all ${syncedCount} linked products!`)
+    setIsSyncingFamily(false)
+  }
+
   const handleSaveProductForm = () => {
     if (!editingProd) return
     if (!editingProd.name.trim()) {
@@ -903,6 +958,14 @@ export default function AdminPanel({
     const primaryImg = (isValidImg(editingProd.imgId) ? editingProd.imgId : validImages[0]) || ''
 
     const currentVariants = getEditingProdVariants()
+    // Ensure all variants including current product's self color have productId set
+    const finalVariants = currentVariants.map(v => {
+      if (!v.productId) {
+        return { ...v, productId: editingProd.id }
+      }
+      return v
+    })
+
     const finalProd: DBProduct = {
       ...editingProd,
       name: editingProd.name.trim(),
@@ -911,52 +974,34 @@ export default function AdminPanel({
       sub_category: effectiveSubCat,
       imgId: primaryImg,
       images: validImages.length > 0 ? validImages : (primaryImg ? [primaryImg] : []),
-      colorVariants: currentVariants,
-      colors: currentVariants.length > 0 ? currentVariants.map(v => v.color) : (editingProd.colors || [])
+      colorVariants: finalVariants,
+      colors: finalVariants.length > 0 ? finalVariants.map(v => v.color) : (editingProd.colors || [])
     }
-    onSaveProduct(finalProd)
 
-    // Bidirectional sync for linked variants if enabled
-    if (autoSyncReverseLinks && currentVariants.length > 0) {
-      currentVariants.forEach(variant => {
-        if (variant.productId && variant.productId !== finalProd.id) {
-          const targetProd = products.find(p => p.id === variant.productId)
-          if (targetProd) {
-            const targetVariants = (Array.isArray(targetProd.colorVariants) && targetProd.colorVariants.length > 0)
-              ? [...targetProd.colorVariants]
-              : (targetProd.colors || []).map(c => ({ color: c, label: getColorName(c) }))
+    // Bidirectional full cluster mesh sync for all family variants
+    if (autoSyncReverseLinks && finalVariants.length > 0) {
+      const tempCatalog = products.map(p => Number(p.id) === Number(finalProd.id) ? finalProd : p)
+      const syncedCatalog = syncProductColorClusters(tempCatalog)
 
-            const currentProdPrimaryColor = currentVariants[0]?.color || finalProd.colors?.[0] || '#000000'
-            const existingLink = targetVariants.find(tv => tv.productId === finalProd.id)
-            if (!existingLink) {
-              const sameColorIdx = targetVariants.findIndex(tv => tv.color.toLowerCase() === currentProdPrimaryColor.toLowerCase())
-              if (sameColorIdx >= 0) {
-                targetVariants[sameColorIdx] = {
-                  ...targetVariants[sameColorIdx],
-                  productId: finalProd.id,
-                  label: targetVariants[sameColorIdx].label || currentVariants[0]?.label || finalProd.name
-                }
-              } else {
-                targetVariants.push({
-                  color: currentProdPrimaryColor,
-                  label: currentVariants[0]?.label || finalProd.name,
-                  productId: finalProd.id
-                })
-              }
-              const updatedTarget: DBProduct = {
-                ...targetProd,
-                colorVariants: targetVariants,
-                colors: targetVariants.map(v => v.color)
-              }
-              onSaveProduct(updatedTarget)
-            }
-          }
+      // Identify all products that belong to this cluster
+      const clusterProductIds = new Set<number>()
+      clusterProductIds.add(Number(finalProd.id))
+      finalVariants.forEach(v => {
+        if (v.productId) clusterProductIds.add(Number(v.productId))
+      })
+
+      // Save every product in the family cluster with its full mutual color matrix
+      syncedCatalog.forEach(p => {
+        if (clusterProductIds.has(Number(p.id))) {
+          onSaveProduct(p)
         }
       })
+    } else {
+      onSaveProduct(finalProd)
     }
 
     if (soundEnabled) playNotificationSound('success')
-    showToast(`✓ Product "${finalProd.name}" saved in "${effectiveCat}"!`)
+    showToast(`✓ Saved "${finalProd.name}" & synced all ${finalVariants.length} colors across all linked products!`)
     setEditingProd(null)
     setIsNewProdModal(false)
   }
@@ -2821,7 +2866,7 @@ export default function AdminPanel({
                       Select any color to add it to this SKU in realtime. You can link any color to another product (e.g. click Green on Yellow product to open the Green product on storefront)!
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <label className="flex items-center gap-1.5 text-[11px] text-zinc-600 cursor-pointer bg-white border border-zinc-200 px-2.5 py-1 rounded-lg hover:border-black transition-colors">
                       <input
                         type="checkbox"
@@ -2831,8 +2876,44 @@ export default function AdminPanel({
                       />
                       <span className="font-medium">Auto-link back both ways</span>
                     </label>
+                    <button
+                      type="button"
+                      disabled={isSyncingFamily || getEditingProdVariants().length === 0}
+                      onClick={handleSyncFamilyVariantsNow}
+                      className="flex items-center gap-1.5 px-3 py-1 bg-indigo-600 hover:bg-indigo-700 active:scale-95 disabled:opacity-50 text-white rounded-lg text-[11px] font-bold shadow-xs transition-all cursor-pointer shrink-0"
+                      title="Instantly copy & sync this entire color palette across all linked products"
+                    >
+                      <span>⚡</span>
+                      <span>{isSyncingFamily ? 'Syncing...' : 'Sync to All Linked SKUs Now'}</span>
+                    </button>
                   </div>
                 </div>
+
+                {/* Banner when products are linked */}
+                {getEditingProdVariants().some(v => v.productId && Number(v.productId) !== Number(editingProd.id)) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-200/90 p-3.5 rounded-2xl shadow-2xs">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xl">✨</span>
+                      <div>
+                        <p className="text-xs font-bold text-indigo-950">
+                          {getEditingProdVariants().filter(v => v.productId && Number(v.productId) !== Number(editingProd.id)).length + 1} Products Connected in Color Family
+                        </p>
+                        <p className="text-[11px] text-indigo-700 font-medium">
+                          All {getEditingProdVariants().length} colors will be pushed into every product so each color opens on storefront!
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isSyncingFamily}
+                      onClick={handleSyncFamilyVariantsNow}
+                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl text-xs shadow-sm hover:shadow transition-all active:scale-95 cursor-pointer shrink-0 flex items-center gap-1.5"
+                    >
+                      <span>⚡</span>
+                      <span>{isSyncingFamily ? 'Syncing Realtime...' : 'Sync All Linked Products Now'}</span>
+                    </button>
+                  </div>
+                )}
 
                 {/* Active Colors on this Product */}
                 <div className="space-y-2">

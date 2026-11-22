@@ -107,8 +107,123 @@ export function getProductSelfColor(p: {
   return p.colorVariants?.[0]?.color || p.colors?.[0] || '#111111'
 }
 
+export function syncProductColorClusters<T extends {
+  id: number | string
+  name?: string
+  colors?: string[]
+  colorVariants?: ColorVariant[]
+}>(products: T[]): T[] {
+  const clusterMap = new Map<number, Set<number>>()
+
+  products.forEach(p => {
+    const pId = Number(p.id)
+    if (!clusterMap.has(pId)) clusterMap.set(pId, new Set([pId]))
+    const pSet = clusterMap.get(pId)!
+
+    if (Array.isArray(p.colorVariants) && p.colorVariants.length > 0) {
+      p.colorVariants.forEach(v => {
+        if (v.productId) {
+          const targetId = Number(v.productId)
+          pSet.add(targetId)
+          if (!clusterMap.has(targetId)) clusterMap.set(targetId, new Set([targetId]))
+          clusterMap.get(targetId)!.add(pId)
+        }
+      })
+    }
+  })
+
+  const visited = new Set<number>()
+  const finalClusters: (Set<number>)[] = []
+
+  clusterMap.forEach((_, startId) => {
+    if (visited.has(startId)) return
+    const component = new Set<number>()
+    const queue = [startId]
+    visited.add(startId)
+
+    while (queue.length > 0) {
+      const curr = queue.shift()!
+      component.add(curr)
+      const neighbors = clusterMap.get(curr) || new Set<number>()
+      neighbors.forEach(nbr => {
+        if (!visited.has(nbr)) {
+          visited.add(nbr)
+          queue.push(nbr)
+        }
+      })
+    }
+    if (component.size > 1) {
+      finalClusters.push(component)
+    }
+  })
+
+  if (finalClusters.length === 0) return products
+
+  const prodById = new Map<number, T>()
+  products.forEach(p => prodById.set(Number(p.id), p))
+  const updatedMap = new Map<number, T>()
+
+  finalClusters.forEach(cluster => {
+    const variantMap = new Map<string, ColorVariant>()
+
+    cluster.forEach(prodId => {
+      const p = prodById.get(prodId)
+      if (!p) return
+      const selfColor = getProductSelfColor(p)
+      const selfLabel = getColorName(selfColor) || p.name || 'Color'
+      variantMap.set(selfColor.toLowerCase(), {
+        color: selfColor,
+        label: selfLabel,
+        productId: prodId
+      })
+
+      if (Array.isArray(p.colorVariants)) {
+        p.colorVariants.forEach(v => {
+          if (!v.color) return
+          const key = v.color.toLowerCase()
+          if (!variantMap.has(key)) {
+            variantMap.set(key, {
+              color: v.color,
+              label: v.label || getColorName(v.color) || v.color,
+              productId: v.productId || (Number(p.id) === prodId ? prodId : undefined)
+            })
+          } else {
+            const existing = variantMap.get(key)!
+            if (!existing.productId && v.productId) {
+              existing.productId = v.productId
+            }
+          }
+        })
+      }
+    })
+
+    const allClusterVariants = Array.from(variantMap.values())
+
+    cluster.forEach(prodId => {
+      const p = prodById.get(prodId)
+      if (!p) return
+
+      const selfColor = getProductSelfColor(p).toLowerCase()
+      const productVariants = [...allClusterVariants].sort((a, b) => {
+        if (a.color.toLowerCase() === selfColor) return -1
+        if (b.color.toLowerCase() === selfColor) return 1
+        return 0
+      })
+
+      updatedMap.set(prodId, {
+        ...p,
+        colorVariants: productVariants,
+        colors: productVariants.map(v => v.color)
+      })
+    })
+  })
+
+  return products.map(p => updatedMap.get(Number(p.id)) || p)
+}
+
 export default {
   COLOR_PALETTE_PRESETS,
   getColorName,
-  getProductSelfColor
+  getProductSelfColor,
+  syncProductColorClusters
 }
