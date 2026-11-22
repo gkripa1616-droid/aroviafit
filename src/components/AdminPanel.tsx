@@ -11,7 +11,7 @@ import {
 } from '../services/supabaseBackend'
 import { generateBlitzshipThermalLabel } from '../services/blitzshipService'
 import TrackingModal from './TrackingModal'
-import { COLOR_PALETTE_PRESETS, getColorName, ColorVariant, syncProductColorClusters } from '../services/colorService'
+import { COLOR_PALETTE_PRESETS, getColorName, getProductSelfColor, ColorVariant } from '../services/colorService'
 
 // ─── Sound Notification Synthesizer (Native Web Audio API) ───────────────────
 function playNotificationSound(type: 'order' | 'payment' | 'alert' | 'success') {
@@ -873,46 +873,73 @@ export default function AdminPanel({
 
     setIsSyncingFamily(true)
 
-    // 1. Ensure all variants including current product's self color have productId set
-    const finalVariants = currentVariants.map(v => {
-      if (!v.productId) {
+    // Master authoritative variants from this active editing modal
+    const selfColor = getProductSelfColor(editingProd).toLowerCase()
+    const masterVariants: ColorVariant[] = currentVariants.map(v => {
+      if (v.color.toLowerCase() === selfColor) {
         return { ...v, productId: editingProd.id }
+      }
+      if (v.productId && Number(v.productId) === Number(editingProd.id)) {
+        return { ...v, productId: undefined }
       }
       return v
     })
 
     const updatedCurrentProd: DBProduct = {
       ...editingProd,
-      colorVariants: finalVariants,
-      colors: finalVariants.map(v => v.color)
+      colorVariants: masterVariants,
+      colors: masterVariants.map(v => v.color)
     }
 
-    // 2. Build cluster of this product + all linked products
-    const tempCatalog = products.map(p => Number(p.id) === Number(updatedCurrentProd.id) ? updatedCurrentProd : p)
-    const syncedCatalog = syncProductColorClusters(tempCatalog)
+    // 1. Save master product
+    onSaveProduct(updatedCurrentProd)
+    setEditingProd(updatedCurrentProd)
 
-    const clusterProductIds = new Set<number>()
-    clusterProductIds.add(Number(updatedCurrentProd.id))
-    finalVariants.forEach(v => {
-      if (v.productId) clusterProductIds.add(Number(v.productId))
-    })
+    // 2. Identify all products currently linked in this master list
+    const activeLinkedIds = new Set<number>()
+    activeLinkedIds.add(Number(editingProd.id))
 
-    // 3. Save every product in the family cluster in real-time
-    let syncedCount = 0
-    syncedCatalog.forEach(p => {
-      if (clusterProductIds.has(Number(p.id))) {
-        onSaveProduct(p)
-        syncedCount++
+    let syncedCount = 1
+    masterVariants.forEach(variant => {
+      if (variant.productId && Number(variant.productId) !== Number(editingProd.id)) {
+        activeLinkedIds.add(Number(variant.productId))
+        const targetProd = products.find(p => Number(p.id) === Number(variant.productId))
+        if (targetProd) {
+          const targetSelfColor = getProductSelfColor(targetProd).toLowerCase()
+          // Reorder variants so target product's self color is first
+          const reordered = [...masterVariants].sort((a, b) => {
+            if (a.color.toLowerCase() === targetSelfColor) return -1
+            if (b.color.toLowerCase() === targetSelfColor) return 1
+            return 0
+          })
+          const updatedTarget: DBProduct = {
+            ...targetProd,
+            colorVariants: reordered,
+            colors: reordered.map(v => v.color)
+          }
+          onSaveProduct(updatedTarget)
+          syncedCount++
+        }
       }
     })
 
-    const selfSynced = syncedCatalog.find(p => Number(p.id) === Number(updatedCurrentProd.id))
-    if (selfSynced) {
-      setEditingProd(selfSynced)
-    }
+    // 3. Clean up any other products that previously linked to this product but are no longer in master list
+    products.forEach(p => {
+      if (!activeLinkedIds.has(Number(p.id)) && Array.isArray(p.colorVariants)) {
+        const hadLink = p.colorVariants.some(v => v.productId && Number(v.productId) === Number(editingProd.id))
+        if (hadLink) {
+          const cleaned = p.colorVariants.filter(v => !v.productId || Number(v.productId) !== Number(editingProd.id))
+          onSaveProduct({
+            ...p,
+            colorVariants: cleaned,
+            colors: cleaned.map(v => v.color)
+          })
+        }
+      }
+    })
 
     if (soundEnabled) playNotificationSound('success')
-    showToast(`⚡ Realtime Synced: All ${finalVariants.length} colors now available across all ${syncedCount} linked products!`)
+    showToast(`⚡ Realtime Synced: All ${masterVariants.length} colors pushed authoritatively to all ${syncedCount} linked products! (Deleted colors permanently removed)`)
     setIsSyncingFamily(false)
   }
 
@@ -958,10 +985,13 @@ export default function AdminPanel({
     const primaryImg = (isValidImg(editingProd.imgId) ? editingProd.imgId : validImages[0]) || ''
 
     const currentVariants = getEditingProdVariants()
-    // Ensure all variants including current product's self color have productId set
-    const finalVariants = currentVariants.map(v => {
-      if (!v.productId) {
+    const selfColor = getProductSelfColor(editingProd).toLowerCase()
+    const masterVariants: ColorVariant[] = currentVariants.map(v => {
+      if (v.color.toLowerCase() === selfColor) {
         return { ...v, productId: editingProd.id }
+      }
+      if (v.productId && Number(v.productId) === Number(editingProd.id)) {
+        return { ...v, productId: undefined }
       }
       return v
     })
@@ -974,30 +1004,52 @@ export default function AdminPanel({
       sub_category: effectiveSubCat,
       imgId: primaryImg,
       images: validImages.length > 0 ? validImages : (primaryImg ? [primaryImg] : []),
-      colorVariants: finalVariants,
-      colors: finalVariants.length > 0 ? finalVariants.map(v => v.color) : (editingProd.colors || [])
+      colorVariants: masterVariants,
+      colors: masterVariants.length > 0 ? masterVariants.map(v => v.color) : (editingProd.colors || [])
     }
 
-    // Bidirectional full cluster mesh sync for all family variants
-    if (autoSyncReverseLinks && finalVariants.length > 0) {
-      const tempCatalog = products.map(p => Number(p.id) === Number(finalProd.id) ? finalProd : p)
-      const syncedCatalog = syncProductColorClusters(tempCatalog)
+    onSaveProduct(finalProd)
 
-      // Identify all products that belong to this cluster
-      const clusterProductIds = new Set<number>()
-      clusterProductIds.add(Number(finalProd.id))
-      finalVariants.forEach(v => {
-        if (v.productId) clusterProductIds.add(Number(v.productId))
-      })
+    // Authoritative master push to all linked products in family
+    if (autoSyncReverseLinks && masterVariants.length > 0) {
+      const activeLinkedIds = new Set<number>()
+      activeLinkedIds.add(Number(finalProd.id))
 
-      // Save every product in the family cluster with its full mutual color matrix
-      syncedCatalog.forEach(p => {
-        if (clusterProductIds.has(Number(p.id))) {
-          onSaveProduct(p)
+      masterVariants.forEach(variant => {
+        if (variant.productId && Number(variant.productId) !== Number(finalProd.id)) {
+          activeLinkedIds.add(Number(variant.productId))
+          const targetProd = products.find(p => Number(p.id) === Number(variant.productId))
+          if (targetProd) {
+            const targetSelfColor = getProductSelfColor(targetProd).toLowerCase()
+            const reordered = [...masterVariants].sort((a, b) => {
+              if (a.color.toLowerCase() === targetSelfColor) return -1
+              if (b.color.toLowerCase() === targetSelfColor) return 1
+              return 0
+            })
+            const updatedTarget: DBProduct = {
+              ...targetProd,
+              colorVariants: reordered,
+              colors: reordered.map(v => v.color)
+            }
+            onSaveProduct(updatedTarget)
+          }
         }
       })
-    } else {
-      onSaveProduct(finalProd)
+
+      // Clean up any other products that previously linked to this product but are no longer in master list
+      products.forEach(p => {
+        if (!activeLinkedIds.has(Number(p.id)) && Array.isArray(p.colorVariants)) {
+          const hadLink = p.colorVariants.some(v => v.productId && Number(v.productId) === Number(finalProd.id))
+          if (hadLink) {
+            const cleaned = p.colorVariants.filter(v => !v.productId || Number(v.productId) !== Number(finalProd.id))
+            onSaveProduct({
+              ...p,
+              colorVariants: cleaned,
+              colors: cleaned.map(v => v.color)
+            })
+          }
+        }
+      })
     }
 
     if (soundEnabled) playNotificationSound('success')
@@ -2977,8 +3029,9 @@ export default function AdminPanel({
                                     }`}
                                 >
                                   <option value="">🔗 Link to another product SKU... (Optional)</option>
+                                  <option value={editingProd.id}>📍 Current Product (#{editingProd.id} - Self Swatch)</option>
                                   {products
-                                    .filter(p => p.id !== editingProd.id)
+                                    .filter(p => Number(p.id) !== Number(editingProd.id))
                                     .map(p => (
                                       <option key={p.id} value={p.id}>
                                         #{p.id} - {p.name} (₹{p.price})
@@ -2986,13 +3039,19 @@ export default function AdminPanel({
                                     ))}
                                 </select>
                               </div>
-                              {linkedProduct && (
+                              {Number(variant.productId) === Number(editingProd.id) ? (
+                                <div className="flex items-center gap-1.5 mt-1 text-[11px] text-emerald-700 font-medium">
+                                  <span>📍 Self Swatch:</span>
+                                  <span className="truncate max-w-[220px] font-bold underline">{editingProd.name}</span>
+                                  <span className="text-zinc-400">• This is this product's primary color</span>
+                                </div>
+                              ) : linkedProduct ? (
                                 <div className="flex items-center gap-1.5 mt-1 text-[11px] text-indigo-700 font-medium">
                                   <span>✓ Linked:</span>
                                   <span className="truncate max-w-[220px] font-bold underline">{linkedProduct.name}</span>
                                   <span className="text-zinc-400">• Customer clicking this swatch opens this product!</span>
                                 </div>
-                              )}
+                              ) : null}
                             </div>
 
                             {/* Remove Button */}

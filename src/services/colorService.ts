@@ -66,6 +66,13 @@ export function getColorName(hex?: string): string {
   if (clean.includes('879b87') || clean.includes('8a9a86')) return 'Sage Green'
   if (clean.includes('f5d77f') || clean.includes('fde047')) return 'Butter Yellow'
   if (clean.includes('8b3a2b') || clean.includes('b35434')) return 'Brick'
+  if (clean.includes('180c0c')) return 'Dawn Black'
+  if (clean.includes('e91c1c') || clean.includes('f472b6')) return 'Little Rose'
+  if (clean.includes('3b82f6')) return 'Twilight Blue'
+  if (clean.includes('c8b141') || clean.includes('d4b895')) return 'Skin Beige'
+  if (clean.includes('c084fc') || clean.includes('e9d5ff')) return 'Lavender'
+  if (clean.includes('6b7280')) return 'Grey'
+  if (clean.includes('111111') || clean.includes('000000') || clean.includes('1a1a1a')) return 'Black'
 
   return hex
 }
@@ -78,29 +85,31 @@ export function getProductSelfColor(p: {
 }): string {
   if (!p) return '#111111'
 
-  // 1. Direct match: variant with productId matching p.id
-  if (Array.isArray(p.colorVariants) && p.colorVariants.length > 0) {
-    const selfVariant = p.colorVariants.find(v => v.productId && Number(v.productId) === Number(p.id))
-    if (selfVariant && selfVariant.color) return selfVariant.color
-  }
-
-  // 2. Name-based match: check if product name contains any variant's label or color name
   const nameLower = (p.name || '').toLowerCase()
+
+  // 1. Name-based match ALWAYS takes precedence because the product title
+  // is the ground truth of what color this SKU is (e.g. "Crop Top - Butter Yellow")
   if (Array.isArray(p.colorVariants) && p.colorVariants.length > 0) {
     const matched = p.colorVariants.find(v => {
       const label = (v.label || getColorName(v.color) || '').toLowerCase().trim()
-      return label && nameLower.includes(label)
+      return label && label.length > 2 && nameLower.includes(label)
     })
     if (matched && matched.color) return matched.color
   }
 
-  // 3. Match from colors array against product name
+  // 2. Match from colors array against product name
   if (Array.isArray(p.colors) && p.colors.length > 0) {
     const matched = p.colors.find(c => {
       const label = (getColorName(c) || '').toLowerCase().trim()
-      return label && nameLower.includes(label)
+      return label && label.length > 2 && nameLower.includes(label)
     })
     if (matched) return matched
+  }
+
+  // 3. Direct match: variant with productId matching p.id
+  if (Array.isArray(p.colorVariants) && p.colorVariants.length > 0) {
+    const selfVariant = p.colorVariants.find(v => v.productId && Number(v.productId) === Number(p.id))
+    if (selfVariant && selfVariant.color) return selfVariant.color
   }
 
   // 4. Fallback to first colorVariant or first color

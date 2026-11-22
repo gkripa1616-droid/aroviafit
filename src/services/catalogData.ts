@@ -1,4 +1,6 @@
 import { DBProduct, DBCategory } from './supabaseBackend'
+export { getColorName, COLOR_PALETTE_PRESETS, getProductSelfColor } from './colorService'
+export type { ColorVariant } from './colorService'
 export * from './colorService'
 import { COLOR_PALETTE_PRESETS, getColorName } from './colorService'
 import type { ColorVariant } from './colorService'

@@ -173,10 +173,9 @@ export async function getStoredProducts(): Promise<DBProduct[]> {
         const resolved = memoryProducts && memoryProducts.length > 0
           ? mergeProductsPreservingImages(memoryProducts, sanitized)
           : sanitized
-        const fullySynced = syncProductColorClusters(resolved)
-        memoryProducts = fullySynced
-        safeSaveProductsToLocalStorage(fullySynced)
-        return fullySynced
+        memoryProducts = resolved
+        safeSaveProductsToLocalStorage(resolved)
+        return resolved
       }
     } catch (e) {
       console.warn('IndexedDB read products failed:', e)
@@ -185,7 +184,7 @@ export async function getStoredProducts(): Promise<DBProduct[]> {
 
   // 2. Try in-memory cache
   if (memoryProducts && memoryProducts.length > 0) {
-    return syncProductColorClusters(memoryProducts.map(sanitizeProduct))
+    return memoryProducts.map(sanitizeProduct)
   }
 
   // 3. Fallback to localStorage
@@ -195,7 +194,7 @@ export async function getStoredProducts(): Promise<DBProduct[]> {
       if (saved) {
         const parsed = JSON.parse(saved)
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const sanitized = syncProductColorClusters(parsed.map(sanitizeProduct))
+          const sanitized = parsed.map(sanitizeProduct)
           memoryProducts = sanitized
           return sanitized
         }
@@ -208,7 +207,7 @@ export async function getStoredProducts(): Promise<DBProduct[]> {
 
 export function getSyncStoredProducts(fallback: DBProduct[]): DBProduct[] {
   if (memoryProducts && memoryProducts.length > 0) {
-    return syncProductColorClusters(memoryProducts.map(sanitizeProduct))
+    return memoryProducts.map(sanitizeProduct)
   }
   if (typeof window !== 'undefined') {
     try {
@@ -216,20 +215,20 @@ export function getSyncStoredProducts(fallback: DBProduct[]): DBProduct[] {
       if (saved) {
         const parsed = JSON.parse(saved)
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const sanitized = syncProductColorClusters(parsed.map(sanitizeProduct))
+          const sanitized = parsed.map(sanitizeProduct)
           memoryProducts = sanitized
           return sanitized
         }
       }
     } catch (e) {}
   }
-  const cleanFallback = syncProductColorClusters(fallback.map(sanitizeProduct))
+  const cleanFallback = fallback.map(sanitizeProduct)
   memoryProducts = cleanFallback
   return cleanFallback
 }
 
 export async function saveStoredProducts(products: DBProduct[]): Promise<void> {
-  const cleanProducts = syncProductColorClusters(products.map(sanitizeProduct))
+  const cleanProducts = products.map(sanitizeProduct)
   memoryProducts = cleanProducts
 
   // 1. Save to IndexedDB (Supports 100s of MBs, never throws QuotaExceeded)
