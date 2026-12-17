@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase, isSupabaseConfigured, getOrCreateSessionId } from '../lib/supabase'
 import {
   DBProduct,
@@ -50,12 +50,16 @@ import {
 import { bookBlitzshipShipment } from '../services/blitzshipService'
 
 export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews: DBReview[]) {
+  const configured = isSupabaseConfigured()
+  const hasLoadedFromSupabaseRef = useRef(false)
+
   const [categories, setCategories] = useState<DBCategory[]>(() => {
     const baseCats = getSyncStoredCategories()
-    const initialProds = getSyncStoredProducts(initialProducts)
+    // Only seed categories from hardcoded initialProducts when running without Supabase
+    const seedProds = configured ? getSyncStoredProducts(initialProducts, false) : getSyncStoredProducts(initialProducts, true)
     const catMap = new Map<string, Set<string>>()
     baseCats.forEach(c => catMap.set(c.name.toLowerCase(), new Set(c.subCategories || [])))
-    initialProds.forEach(p => {
+    seedProds.forEach(p => {
       if (p.category) {
         const lower = p.category.toLowerCase()
         const sub = (p.subCategory || p.sub_category || '').trim()
@@ -76,7 +80,8 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
   })
 
   const [products, setProducts] = useState<DBProduct[]>(() => {
-    return getSyncStoredProducts(initialProducts)
+    // When Supabase is configured, only use real browser cache if present; never seed hardcoded catalogData into prev
+    return getSyncStoredProducts(initialProducts, !configured)
   })
 
   const [reviews, setReviews] = useState<DBReview[]>(initialReviews)
@@ -117,8 +122,6 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
   const [isConnected, setIsConnected] = useState<boolean>(false)
   const [lastRealtimeEvent, setLastRealtimeEvent] = useState<string>('')
 
-  const configured = isSupabaseConfigured()
-
   const logActivity = (text: string) => {
     const logItem = {
       id: Math.random().toString(36).substring(2, 9),
@@ -134,11 +137,11 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
 
     async function loadStorage() {
       const idbProds = await getStoredProducts()
-      if (isMounted && idbProds && idbProds.length > 0) {
+      if (isMounted && !hasLoadedFromSupabaseRef.current && idbProds && idbProds.length > 0) {
         setProducts(idbProds)
       }
       const idbCats = await getStoredCategories()
-      if (isMounted && idbCats && idbCats.length > 0) {
+      if (isMounted && !hasLoadedFromSupabaseRef.current && idbCats && idbCats.length > 0) {
         setCategories(idbCats)
       }
     }
@@ -195,54 +198,60 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     let isMounted = true
 
     async function loadData() {
-      // First ensure we have the latest local/IndexedDB products
+      // First ensure we have any locally cached products (to preserve local-only fields like sizes/colorVariants if DB lacks columns)
       const localStoredProds = await getStoredProducts()
       const dbProds = await fetchProductsFromDB()
 
-      if (dbProds && dbProds.length > 0 && isMounted) {
-        setProducts(prev => {
-          // Priority to local products if they exist, or merge dbProds
-          const map = new Map<number, DBProduct>()
-          // 1. Put dbProds
-          dbProds.forEach(p => map.set(Number(p.id), p))
-          // 2. Put localStoredProds over dbProds (local changes take priority, preserving images)
-          if (localStoredProds && localStoredProds.length > 0) {
-            localStoredProds.forEach(p => {
-              const existing = map.get(Number(p.id))
-              map.set(Number(p.id), existing ? mergeProductsPreservingImages([existing], [p])[0] : p)
-            })
-          }
-          // 3. Put current prev state over dbProds, preserving rich galleries
-          prev.forEach(p => {
-            const existing = map.get(Number(p.id))
-            map.set(Number(p.id), existing ? mergeProductsPreservingImages([existing], [p])[0] : p)
-          })
+      let resolvedAuthoritativeProds: DBProduct[] = []
 
-          const merged = Array.from(map.values())
-          saveStoredProducts(merged)
-          return merged
+      if (dbProds !== null && isMounted) {
+        hasLoadedFromSupabaseRef.current = true
+        const localMap = new Map<number, DBProduct>()
+        ;(localStoredProds || []).forEach(lp => localMap.set(Number(lp.id), lp))
+
+        // Supabase dbProds is the STRICT single source of truth — never add deleted or hardcoded LIVE_PRODUCTS back!
+        resolvedAuthoritativeProds = dbProds.map(dbP => {
+          const localMatch = localMap.get(Number(dbP.id))
+          const enriched: DBProduct = {
+            ...dbP,
+            sizes: dbP.sizes && dbP.sizes.length > 0 ? dbP.sizes : localMatch?.sizes,
+            colorVariants: dbP.colorVariants && dbP.colorVariants.length > 0 ? dbP.colorVariants : localMatch?.colorVariants
+          }
+          return sanitizeProduct(enriched)
         })
+
+        setProducts(resolvedAuthoritativeProds)
+        saveStoredProducts(resolvedAuthoritativeProds)
+      } else if (dbProds === null && isMounted) {
+        // Offline / Supabase fetch failed: fall back gracefully to local storage or initialProducts
+        const fallbackList = (localStoredProds && localStoredProds.length > 0)
+          ? localStoredProds
+          : getSyncStoredProducts(initialProducts, true)
+        resolvedAuthoritativeProds = fallbackList
+        setProducts(fallbackList)
       }
 
       const dbCats = await fetchCategoriesFromDB()
       if (dbCats && dbCats.length > 0 && isMounted) {
-        setCategories(prev => {
-          const map = new Map<string, DBCategory>()
-          dbCats.forEach(c => map.set(c.name.toLowerCase(), c))
-          prev.forEach(c => {
-            if (!map.has(c.name.toLowerCase())) {
-              map.set(c.name.toLowerCase(), c)
-            } else {
-              // Merge subcategories
-              const existing = map.get(c.name.toLowerCase())!
-              const allSubs = Array.from(new Set([...existing.subCategories, ...c.subCategories]))
-              map.set(c.name.toLowerCase(), { ...existing, subCategories: allSubs })
+        // Supabase categories + only categories present on authoritative products
+        const map = new Map<string, DBCategory>()
+        dbCats.forEach(c => map.set(c.name.toLowerCase(), { ...c, subCategories: [...(c.subCategories || [])] }))
+        resolvedAuthoritativeProds.forEach(p => {
+          if (!p.category) return
+          const key = p.category.toLowerCase()
+          const sub = (p.subCategory || p.sub_category || '').trim()
+          if (!map.has(key)) {
+            map.set(key, { name: p.category, subCategories: sub ? [sub] : [] })
+          } else if (sub) {
+            const existing = map.get(key)!
+            if (!existing.subCategories.some(s => s.toLowerCase() === sub.toLowerCase())) {
+              existing.subCategories.push(sub)
             }
-          })
-          const mergedCats = Array.from(map.values())
-          saveStoredCategories(mergedCats)
-          return mergedCats
+          }
         })
+        const authoritativeCats = Array.from(map.values())
+        setCategories(authoritativeCats)
+        saveStoredCategories(authoritativeCats)
       }
 
       const dbRevs = await fetchReviewsFromDB()
@@ -317,7 +326,13 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
         logActivity(`Product ${payload.eventType} live`)
         if (payload.eventType === 'DELETE') {
           const oldId = Number((payload.old as any)?.id)
-          if (oldId) setProducts(prev => prev.filter(p => p.id !== oldId))
+          if (oldId) {
+            setProducts(prev => {
+              const next = prev.filter(p => Number(p.id) !== oldId)
+              saveStoredProducts(next)
+              return next
+            })
+          }
         } else if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
           const newP = payload.new as any
           const formatted: DBProduct = {
@@ -331,6 +346,8 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
             imgId: newP.img_id,
             images: Array.isArray(newP.images) ? newP.images : [],
             colors: Array.isArray(newP.colors) ? newP.colors : [],
+            colorVariants: Array.isArray(newP.color_variants) && newP.color_variants.length > 0 ? newP.color_variants : undefined,
+            sizes: Array.isArray(newP.sizes) && newP.sizes.length > 0 ? newP.sizes : undefined,
             category: newP.category,
             subCategory: newP.sub_category || newP.subCategory || '',
             sub_category: newP.sub_category || newP.subCategory || '',
@@ -338,13 +355,18 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
             stock: newP.stock ?? 100
           }
           setProducts(prev => {
-            const idx = prev.findIndex(p => p.id === formatted.id)
-            if (idx >= 0) {
-              const updated = [...prev]
-              updated[idx] = formatted
-              return updated
-            }
-            return [...prev, formatted]
+            const idx = prev.findIndex(p => Number(p.id) === formatted.id)
+            const existing = idx >= 0 ? prev[idx] : undefined
+            const resolved = sanitizeProduct({
+              ...formatted,
+              sizes: formatted.sizes || existing?.sizes,
+              colorVariants: formatted.colorVariants || existing?.colorVariants
+            })
+            const next = idx >= 0
+              ? prev.map((p, i) => i === idx ? resolved : p)
+              : [...prev, resolved]
+            saveStoredProducts(next)
+            return next
           })
         }
       }
@@ -760,7 +782,11 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
   }, [configured, products])
 
   const bulkUpdateBadge = useCallback(async (productIds: number[], badge: string) => {
-    setProducts(prev => prev.map(p => productIds.includes(p.id) ? { ...p, badge } : p))
+    setProducts(prev => {
+      const next = prev.map(p => productIds.includes(p.id) ? { ...p, badge } : p)
+      saveStoredProducts(next)
+      return next
+    })
     if (configured) {
       await bulkUpdateBadgeInDB(productIds, badge)
     }
@@ -772,16 +798,20 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     percentOrPrice: number,
     mode: 'fixed' | 'percent_discount' | 'percent_increase' = 'percent_discount'
   ) => {
-    setProducts(prev => prev.map(p => {
-      if (productIds.includes(p.id)) {
-        let newPrice = p.price
-        if (mode === 'fixed') newPrice = Math.max(1, Math.round(percentOrPrice))
-        else if (mode === 'percent_discount') newPrice = Math.max(1, Math.round(p.price * (1 - percentOrPrice / 100)))
-        else if (mode === 'percent_increase') newPrice = Math.max(1, Math.round(p.price * (1 + percentOrPrice / 100)))
-        return { ...p, price: newPrice }
-      }
-      return p
-    }))
+    setProducts(prev => {
+      const next = prev.map(p => {
+        if (productIds.includes(p.id)) {
+          let newPrice = p.price
+          if (mode === 'fixed') newPrice = Math.max(1, Math.round(percentOrPrice))
+          else if (mode === 'percent_discount') newPrice = Math.max(1, Math.round(p.price * (1 - percentOrPrice / 100)))
+          else if (mode === 'percent_increase') newPrice = Math.max(1, Math.round(p.price * (1 + percentOrPrice / 100)))
+          return { ...p, price: newPrice }
+        }
+        return p
+      })
+      saveStoredProducts(next)
+      return next
+    })
     if (configured) {
       await bulkUpdatePriceInDB(productIds, percentOrPrice, mode)
     }
@@ -789,12 +819,11 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
   }, [configured])
 
   const bulkDeleteProducts = useCallback(async (productIds: number[]) => {
-    let nextProducts: DBProduct[] = []
     setProducts(prev => {
-      nextProducts = prev.filter(p => !productIds.includes(p.id))
+      const nextProducts = prev.filter(p => !productIds.includes(Number(p.id)))
+      saveStoredProducts(nextProducts)
       return nextProducts
     })
-    await saveStoredProducts(nextProducts)
     if (configured) {
       try {
         await bulkDeleteProductsInDB(productIds)
@@ -1056,11 +1085,30 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
         fetchReviewsFromDB(),
         fetchCategoriesFromDB()
       ])
-      if (dbProds) setProducts(dbProds)
+      if (dbProds !== null) {
+        hasLoadedFromSupabaseRef.current = true
+        setProducts(prev => {
+          const prevMap = new Map<number, DBProduct>()
+          prev.forEach(p => prevMap.set(Number(p.id), p))
+          const authoritative = dbProds.map(dbP => {
+            const localMatch = prevMap.get(Number(dbP.id))
+            return sanitizeProduct({
+              ...dbP,
+              sizes: dbP.sizes && dbP.sizes.length > 0 ? dbP.sizes : localMatch?.sizes,
+              colorVariants: dbP.colorVariants && dbP.colorVariants.length > 0 ? dbP.colorVariants : localMatch?.colorVariants
+            })
+          })
+          saveStoredProducts(authoritative)
+          return authoritative
+        })
+      }
       if (dbOrders) setOrders(dbOrders)
       if (dbPayments) setPayments(dbPayments)
       if (dbReviews) setReviews(dbReviews)
-      if (dbCats && dbCats.length > 0) setCategories(dbCats)
+      if (dbCats && dbCats.length > 0) {
+        setCategories(dbCats)
+        saveStoredCategories(dbCats)
+      }
       setIsConnected(true)
       logActivity('Data successfully refreshed from Supabase')
     } else {

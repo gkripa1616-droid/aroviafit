@@ -12,6 +12,14 @@ import {
 import { generateBlitzshipThermalLabel } from '../services/blitzshipService'
 import TrackingModal from './TrackingModal'
 import { COLOR_PALETTE_PRESETS, getColorName, getProductSelfColor, ColorVariant } from '../services/colorService'
+import { getProductSizes } from '../services/catalogData'
+
+const STANDARD_SIZE_PRESETS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL', '5XL', 'FREE SIZE']
+const SIZE_PACK_PRESETS = [
+  { label: 'S – XXL', sizes: ['S', 'M', 'L', 'XL', 'XXL'] },
+  { label: 'XS – XXL', sizes: ['XS', 'S', 'M', 'L', 'XL', 'XXL'] },
+  { label: 'S – 4XL', sizes: ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'] }
+]
 
 // ─── Sound Notification Synthesizer (Native Web Audio API) ───────────────────
 function playNotificationSound(type: 'order' | 'payment' | 'alert' | 'success') {
@@ -357,6 +365,7 @@ export default function AdminPanel({
   const [editingProd, setEditingProd] = useState<DBProduct | null>(null)
   const [isNewProdModal, setIsNewProdModal] = useState(false)
   const [deleteConfirmProd, setDeleteConfirmProd] = useState<DBProduct | null>(null)
+  const [customSizeInput, setCustomSizeInput] = useState('')
   const [customColorInput, setCustomColorInput] = useState('#3b82f6')
   const [customColorLabel, setCustomColorLabel] = useState('')
   const [autoSyncReverseLinks, setAutoSyncReverseLinks] = useState(true)
@@ -789,6 +798,93 @@ export default function AdminPanel({
     }
   }
 
+  // ─── Size Management Handlers ──────────────────────────────────────────────
+  const getEditingProdSizes = (): string[] => {
+    if (!editingProd) return []
+    if (Array.isArray(editingProd.sizes)) {
+      return editingProd.sizes
+    }
+    return getProductSizes(editingProd)
+  }
+
+  const handleAddSizeToEditingProd = (rawSize: string) => {
+    if (!editingProd) return
+    const cleaned = rawSize.trim().toUpperCase()
+    if (!cleaned) return
+    const currentSizes = getEditingProdSizes()
+    if (currentSizes.some(s => s.toUpperCase() === cleaned)) {
+      showToast(`⚠️ Size "${cleaned}" pehle se added hai`)
+      return
+    }
+    const updatedSizes = [...currentSizes, cleaned]
+    setEditingProd({
+      ...editingProd,
+      sizes: updatedSizes
+    })
+    if (soundEnabled) playNotificationSound('success')
+    showToast(`✓ Added size "${cleaned}"`)
+  }
+
+  const handleRemoveSizeFromEditingProd = (sizeToRemove: string) => {
+    if (!editingProd) return
+    const currentSizes = getEditingProdSizes()
+    const updatedSizes = currentSizes.filter(s => s.toUpperCase() !== sizeToRemove.toUpperCase())
+    setEditingProd({
+      ...editingProd,
+      sizes: updatedSizes
+    })
+  }
+
+  const handleToggleSizeOnEditingProd = (sizeVal: string) => {
+    if (!editingProd) return
+    const currentSizes = getEditingProdSizes()
+    const exists = currentSizes.some(s => s.toUpperCase() === sizeVal.toUpperCase())
+    if (exists) {
+      handleRemoveSizeFromEditingProd(sizeVal)
+    } else {
+      handleAddSizeToEditingProd(sizeVal)
+    }
+  }
+
+  const handleApplySizePack = (packSizes: string[], packLabel: string) => {
+    if (!editingProd) return
+    setEditingProd({
+      ...editingProd,
+      sizes: [...packSizes]
+    })
+    if (soundEnabled) playNotificationSound('success')
+    showToast(`✓ Applied size preset: ${packLabel}`)
+  }
+
+  const handleSyncSizesToLinkedProducts = () => {
+    if (!editingProd) return
+    const masterSizes = getEditingProdSizes()
+    if (masterSizes.length === 0) {
+      showToast('⚠️ Kam se kam 1 size select karein sync karne se pehle')
+      return
+    }
+    const variants = getEditingProdVariants()
+    let syncedCount = 0
+    variants.forEach(v => {
+      if (v.productId && Number(v.productId) !== Number(editingProd.id)) {
+        const target = products.find(p => Number(p.id) === Number(v.productId))
+        if (target) {
+          onSaveProduct({
+            ...target,
+            sizes: [...masterSizes]
+          })
+          syncedCount++
+        }
+      }
+    })
+    onSaveProduct({
+      ...editingProd,
+      sizes: [...masterSizes]
+    })
+    if (soundEnabled) playNotificationSound('success')
+    showToast(`⚡ Synced sizes (${masterSizes.join(', ')}) to this SKU & ${syncedCount} linked product(s)!`)
+  }
+
   // ─── Color & Variant Linking Handlers ─────────────────────────────────────
   const getEditingProdVariants = (): ColorVariant[] => {
     if (!editingProd) return []
@@ -984,6 +1080,13 @@ export default function AdminPanel({
     ).filter(isValidImg)
     const primaryImg = (isValidImg(editingProd.imgId) ? editingProd.imgId : validImages[0]) || ''
 
+    const currentSizes = getEditingProdSizes()
+    if (currentSizes.length === 0) {
+      setProductFormError('Please keep or add at least 1 size before saving.')
+      showToast('⚠️ Kam se kam 1 size add karein before saving!')
+      return
+    }
+
     const currentVariants = getEditingProdVariants()
     const selfColor = getProductSelfColor(editingProd).toLowerCase()
     const masterVariants: ColorVariant[] = currentVariants.map(v => {
@@ -1004,6 +1107,7 @@ export default function AdminPanel({
       sub_category: effectiveSubCat,
       imgId: primaryImg,
       images: validImages.length > 0 ? validImages : (primaryImg ? [primaryImg] : []),
+      sizes: currentSizes,
       colorVariants: masterVariants,
       colors: masterVariants.length > 0 ? masterVariants.map(v => v.color) : (editingProd.colors || [])
     }
@@ -1053,7 +1157,7 @@ export default function AdminPanel({
     }
 
     if (soundEnabled) playNotificationSound('success')
-    showToast(`✓ Saved "${finalProd.name}" & synced all ${finalVariants.length} colors across all linked products!`)
+    showToast(`✓ Saved "${finalProd.name}" (${currentSizes.length} sizes & ${masterVariants.length} colors)!`)
     setEditingProd(null)
     setIsNewProdModal(false)
   }
@@ -1689,6 +1793,20 @@ export default function AdminPanel({
                 >
                   <span>➕ Add Product</span>
                 </button>
+
+                {products.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedProductIds(products.map(p => p.id))
+                      setShowBulkDeleteModal(true)
+                    }}
+                    className="bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+                    title="Delete all products from Supabase & storefront (keeps Categories)"
+                  >
+                    <span>🗑️ Delete All ({products.length})</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -2607,18 +2725,19 @@ export default function AdminPanel({
       {/* MODAL 1: CREATE / EDIT PRODUCT MODAL (WITH MULTI-PHOTO & DYNAMIC TAXONOMY) */}
       {/* ========================================================================= */}
       {editingProd && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 my-8 border border-zinc-200 animate-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-zinc-200 animate-in zoom-in-95 overflow-hidden">
+            <div className="flex items-center justify-between border-b border-zinc-100 px-5 sm:px-6 pt-5 pb-3 shrink-0 bg-white">
               <div>
                 <h3 className="font-extrabold text-base text-zinc-900">
                   {isNewProdModal ? '➕ Add New SKU to Catalog' : `✏️ Edit SKU #${editingProd.id}`}
                 </h3>
                 <p className="text-xs text-zinc-400">All changes sync live to Supabase DB & User Storefront</p>
               </div>
-              <button onClick={() => setEditingProd(null)} className="text-zinc-400 hover:text-black font-bold">✕</button>
+              <button onClick={() => setEditingProd(null)} className="w-8 h-8 rounded-full hover:bg-zinc-100 text-zinc-500 hover:text-black font-bold flex items-center justify-center cursor-pointer">✕</button>
             </div>
 
+            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Product Title */}
               <div className="sm:col-span-2">
@@ -2900,6 +3019,154 @@ export default function AdminPanel({
                   <option value="SALE">SALE</option>
                 </select>
               </div>
+
+              {/* 📏 Product Sizes Manager (Add / Remove) */}
+              {(() => {
+                const activeSizes = getEditingProdSizes()
+                const linkedCount = getEditingProdVariants().filter(
+                  v => v.productId && Number(v.productId) !== Number(editingProd.id)
+                ).length
+                return (
+                  <div className="sm:col-span-2 bg-zinc-50 border border-zinc-300/80 rounded-2xl p-4 space-y-3 shadow-2xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-2.5">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-base">📏</span>
+                          <label className="text-xs font-black uppercase tracking-wider text-zinc-900">
+                            Product Sizes ({activeSizes.length})
+                          </label>
+                          <span className="text-[10px] bg-black text-white px-2 py-0.5 rounded-full font-bold">
+                            Add / Remove
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-zinc-500 mt-0.5">
+                          Active sizes shown on product page. Click × to remove, or click any size below to add/toggle.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {SIZE_PACK_PRESETS.map(pack => (
+                          <button
+                            key={pack.label}
+                            type="button"
+                            onClick={() => handleApplySizePack(pack.sizes, pack.label)}
+                            className="text-[10px] font-bold bg-white hover:bg-black hover:text-white text-zinc-700 border border-zinc-300 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                            title={`Set sizes to ${pack.sizes.join(', ')}`}
+                          >
+                            {pack.label}
+                          </button>
+                        ))}
+                        {activeSizes.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingProd({ ...editingProd, sizes: [] })}
+                            className="text-[10px] font-bold bg-red-50 hover:bg-red-600 hover:text-white text-red-700 border border-red-200 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                            title="Clear all sizes"
+                          >
+                            Clear All
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Active Sizes on SKU */}
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-bold text-zinc-700 block">Active Sizes on this SKU:</span>
+                      {activeSizes.length === 0 ? (
+                        <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-medium">
+                          ⚠️ No sizes selected. Add at least 1 size below before saving.
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeSizes.map(sz => (
+                            <span
+                              key={sz}
+                              className="inline-flex items-center gap-1.5 bg-black text-white text-xs font-bold px-2.5 py-1 rounded-lg shadow-2xs"
+                            >
+                              <span>{sz}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveSizeFromEditingProd(sz)}
+                                className="w-4 h-4 rounded-full bg-white/15 hover:bg-red-500 text-white flex items-center justify-center text-[10px] leading-none transition-colors cursor-pointer"
+                                title={`Remove size ${sz}`}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Quick Toggle Standard Sizes */}
+                    <div className="space-y-1.5 pt-2 border-t border-zinc-200">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-700 block">
+                        ⚡ Quick Add / Remove Standard Sizes:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {STANDARD_SIZE_PRESETS.map(sz => {
+                          const isActive = activeSizes.some(s => s.toUpperCase() === sz.toUpperCase())
+                          return (
+                            <button
+                              key={sz}
+                              type="button"
+                              onClick={() => handleToggleSizeOnEditingProd(sz)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                                isActive
+                                  ? 'bg-zinc-900 border-zinc-900 text-white shadow-2xs hover:bg-red-600 hover:border-red-600'
+                                  : 'bg-white border-zinc-300 text-zinc-700 hover:border-black hover:bg-zinc-100'
+                              }`}
+                              title={isActive ? `Click to remove ${sz}` : `Click to add ${sz}`}
+                            >
+                              {isActive ? `✓ ${sz}` : `+ ${sz}`}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Custom Size Input + Sync to Linked Colors */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold text-zinc-700">+ Custom Size:</span>
+                        <input
+                          type="text"
+                          value={customSizeInput}
+                          onChange={e => setCustomSizeInput(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              handleAddSizeToEditingProd(customSizeInput)
+                              setCustomSizeInput('')
+                            }
+                          }}
+                          placeholder="e.g. 28, 30, Petite"
+                          className="w-36 text-xs border border-zinc-300 rounded-lg px-2.5 py-1 bg-white focus:border-black"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleAddSizeToEditingProd(customSizeInput)
+                            setCustomSizeInput('')
+                          }}
+                          className="px-3 py-1 bg-zinc-950 hover:bg-black text-white text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                        >
+                          + Add Size
+                        </button>
+                      </div>
+
+                      {linkedCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleSyncSizesToLinkedProducts}
+                          className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
+                        >
+                          ⚡ Apply Sizes to All {linkedCount} Linked Colors
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })()}
 
               {/* 🎨 Product Colors & Color Variant Linking */}
               <div className="sm:col-span-2 bg-gradient-to-br from-zinc-50 to-stone-50 border border-zinc-300/80 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs">
@@ -3350,17 +3617,18 @@ export default function AdminPanel({
                 />
               </div>
             </div>
+            </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100">
+            <div className="flex items-center justify-end gap-2 px-5 sm:px-6 py-3.5 border-t border-zinc-100 shrink-0 bg-white">
               <button
                 onClick={() => setEditingProd(null)}
-                className="px-4 py-2 border border-zinc-300 rounded-xl text-xs font-bold text-zinc-600 hover:bg-zinc-100"
+                className="px-4 py-2 border border-zinc-300 rounded-xl text-xs font-bold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSaveProductForm}
-                className="px-5 py-2 bg-black hover:bg-zinc-800 text-white rounded-xl text-xs font-bold shadow-md transition-colors"
+                className="px-5 py-2 bg-black hover:bg-zinc-800 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer"
               >
                 Save Changes Live
               </button>
@@ -3932,6 +4200,7 @@ CREATE TABLE IF NOT EXISTS public.products (
     img_id TEXT NOT NULL,
     images TEXT[] DEFAULT '{}',
     colors TEXT[] DEFAULT '{}',
+    sizes TEXT[] DEFAULT '{}',
     category TEXT NOT NULL,
     sub_category TEXT DEFAULT '',
     description TEXT DEFAULT '',

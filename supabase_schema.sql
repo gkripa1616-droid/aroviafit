@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS public.products (
     img_id TEXT NOT NULL,
     images TEXT[] DEFAULT '{}',
     colors TEXT[] DEFAULT '{}',
+    color_variants JSONB DEFAULT '[]',
+    sizes TEXT[] DEFAULT '{}',
     category TEXT NOT NULL,
     sub_category TEXT DEFAULT '',
     description TEXT DEFAULT '',
@@ -27,6 +29,8 @@ CREATE TABLE IF NOT EXISTS public.products (
 
 -- Idempotent column migrations for existing instances
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS images TEXT[] DEFAULT '{}';
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS color_variants JSONB DEFAULT '[]';
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS sizes TEXT[] DEFAULT '{}';
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS stock INTEGER DEFAULT 100;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS sub_category TEXT DEFAULT '';
 

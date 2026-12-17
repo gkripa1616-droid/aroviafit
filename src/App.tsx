@@ -1507,19 +1507,26 @@ function HomePage({
         </div>
 
         {/* Products Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
-          {displayProducts.map(p => (
-            <ProductCard
-              key={p.id}
-              p={p}
-              onAdd={onAdd}
-              onBuyNow={onBuyNow}
-              onView={onView}
-              isWishlisted={wishlistIds.includes(p.id)}
-              onToggleWishlist={onToggleWishlist}
-            />
-          ))}
-        </div>
+        {displayProducts.length === 0 ? (
+          <div className="text-center py-16 px-4 rounded-2xl border border-dashed border-zinc-200 bg-zinc-50/70">
+            <p className="text-sm font-bold text-zinc-800">No products in catalog yet</p>
+            <p className="text-xs text-zinc-500 mt-1">Add products from the Admin Panel to display them live here.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+            {displayProducts.map(p => (
+              <ProductCard
+                key={p.id}
+                p={p}
+                onAdd={onAdd}
+                onBuyNow={onBuyNow}
+                onView={onView}
+                isWishlisted={wishlistIds.includes(p.id)}
+                onToggleWishlist={onToggleWishlist}
+              />
+            ))}
+          </div>
+        )}
 
         <div className="text-center mt-14">
           <button
@@ -1761,8 +1768,11 @@ function PDPPage({
   onToggleWishlist: (id: number) => void
   onAddReview: (prodName: string, name: string, text: string, rating: number, prodId?: number) => void
 }) {
+  const availableSizes = useMemo(() => getProductSizes(product), [product])
   const selfColor = getProductSelfColor(product)
-  const [selectedSize, setSelectedSize] = useState('M')
+  const [selectedSize, setSelectedSize] = useState(() =>
+    availableSizes.includes('M') ? 'M' : (availableSizes[0] || 'M')
+  )
   const [selectedColor, setSelectedColor] = useState(() => selfColor)
   const [activeImageId, setActiveImageId] = useState(() => {
     return isValidImg(product.imgId) ? product.imgId : (product.images?.find(isValidImg) || '')
@@ -1811,13 +1821,19 @@ function PDPPage({
     setPrevId(product.id)
     setSelectedColor(selfColor)
     setActiveImageId(isValidImg(product.imgId) ? product.imgId : (product.images?.find(isValidImg) || ''))
+    if (!availableSizes.includes(selectedSize)) {
+      setSelectedSize(availableSizes.includes('M') ? 'M' : (availableSizes[0] || 'M'))
+    }
   }
 
-  // Re-sync on product navigation without jarring scroll jumps
+  // Re-sync on product navigation or admin size updates without jarring scroll jumps
   useEffect(() => {
     setSelectedColor(selfColor)
     setActiveImageId(isValidImg(product.imgId) ? product.imgId : (product.images?.find(isValidImg) || ''))
-  }, [product.id, selfColor])
+    if (!availableSizes.includes(selectedSize)) {
+      setSelectedSize(availableSizes.includes('M') ? 'M' : (availableSizes[0] || 'M'))
+    }
+  }, [product.id, selfColor, availableSizes])
 
   const colorVariantsList = useMemo(() => {
     let list: ColorVariant[] = []
@@ -2277,7 +2293,7 @@ function PDPPage({
                   </div>
                   <div className="py-3.5 flex items-start gap-2.5 text-zinc-700 text-xs sm:text-[13px] font-medium leading-relaxed">
                     <span className="text-zinc-900 select-none font-black text-sm leading-none mt-0.5">•</span>
-                    <span>Machine wash cold on gentle cycle; do not bleach or tumble dry high</span>
+                    <span>Hand wash cold only; do not machine wash, bleach, or tumble dry</span>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2 pt-6">

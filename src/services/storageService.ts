@@ -99,17 +99,38 @@ export function sanitizeProduct(p: DBProduct): DBProduct {
   const validImgId = p.imgId && !isCorrupted(p.imgId) ? p.imgId : (validImgs[0] || '')
 
   const defaultProd = LIVE_PRODUCTS?.find(lp => Number(lp.id) === Number(p.id))
-  const validColorVariants = Array.isArray(p.colorVariants) && p.colorVariants.length > 0
-    ? p.colorVariants
-    : (defaultProd?.colorVariants && defaultProd.colorVariants.length > 0 ? defaultProd.colorVariants : undefined)
-  let resolvedColors = validColorVariants
+  const hasExplicitVariants = Array.isArray(p.colorVariants)
+  const rawColors: string[] = Array.isArray(p.colors) && p.colors.length > 0
+    ? p.colors
+    : (defaultProd?.colors || ['#111111'])
+
+  let validColorVariants = hasExplicitVariants
+    ? (p.colorVariants!.length > 0 ? p.colorVariants : undefined)
+    : undefined
+
+  // If colorVariants wasn't stored separately (e.g. fresh from Supabase), only enrich labels/links
+  // for colors that actually exist in p.colors — never re-add deleted colors from LIVE_PRODUCTS
+  if (!hasExplicitVariants && defaultProd?.colorVariants && defaultProd.colorVariants.length > 0) {
+    const colorSet = new Set(rawColors.map((c: string) => c.toLowerCase().trim()))
+    const matched = defaultProd.colorVariants.filter((v: { color?: string }) =>
+      v.color && colorSet.has(v.color.toLowerCase().trim())
+    )
+    if (matched.length > 0) {
+      validColorVariants = rawColors.map((c: string) => {
+        const hit = matched.find((m: { color: string }) => m.color.toLowerCase() === c.toLowerCase())
+        return hit || { color: c }
+      })
+    }
+  }
+
+  let resolvedColors: string[] = validColorVariants
     ? validColorVariants.map(v => v.color)
-    : (Array.isArray(p.colors) && p.colors.length > 0 ? p.colors : (defaultProd?.colors || ['#111111']))
+    : rawColors
 
   const selfColor = getProductSelfColor({ ...p, colorVariants: validColorVariants, colors: resolvedColors })
-  const selfIdx = resolvedColors.findIndex(c => c.toLowerCase() === selfColor.toLowerCase())
+  const selfIdx = resolvedColors.findIndex((c: string) => c.toLowerCase() === selfColor.toLowerCase())
   if (selfIdx > 0) {
-    resolvedColors = [resolvedColors[selfIdx], ...resolvedColors.filter((_, i) => i !== selfIdx)]
+    resolvedColors = [resolvedColors[selfIdx], ...resolvedColors.filter((_: string, i: number) => i !== selfIdx)]
   }
 
   return {
@@ -205,7 +226,7 @@ export async function getStoredProducts(): Promise<DBProduct[]> {
   return memoryProducts || []
 }
 
-export function getSyncStoredProducts(fallback: DBProduct[]): DBProduct[] {
+export function getSyncStoredProducts(fallback: DBProduct[], allowFallback: boolean = true): DBProduct[] {
   if (memoryProducts && memoryProducts.length > 0) {
     return memoryProducts.map(sanitizeProduct)
   }
@@ -221,6 +242,9 @@ export function getSyncStoredProducts(fallback: DBProduct[]): DBProduct[] {
         }
       }
     } catch (e) {}
+  }
+  if (!allowFallback) {
+    return []
   }
   const cleanFallback = fallback.map(sanitizeProduct)
   memoryProducts = cleanFallback

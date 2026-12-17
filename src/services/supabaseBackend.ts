@@ -158,6 +158,8 @@ export async function fetchProductsFromDB(): Promise<DBProduct[] | null> {
       imgId: p.img_id,
       images: Array.isArray(p.images) && p.images.length > 0 ? p.images : [p.img_id],
       colors: Array.isArray(p.colors) ? p.colors : [],
+      colorVariants: Array.isArray(p.color_variants) && p.color_variants.length > 0 ? p.color_variants : undefined,
+      sizes: Array.isArray(p.sizes) && p.sizes.length > 0 ? p.sizes : undefined,
       category: p.category,
       subCategory: p.sub_category || p.subCategory || '',
       sub_category: p.sub_category || p.subCategory || '',
@@ -174,7 +176,7 @@ export async function createOrUpdateProductInDB(product: DBProduct): Promise<boo
   if (!isSupabaseConfigured() || !supabase) return false
   try {
     const subCat = product.subCategory || product.sub_category || ''
-    const payload: any = {
+    const basePayload: any = {
       id: product.id,
       name: product.name,
       price: product.price,
@@ -190,9 +192,25 @@ export async function createOrUpdateProductInDB(product: DBProduct): Promise<boo
       description: product.description || '',
       stock: product.stock ?? 100
     }
+    const extendedPayload: any = { ...basePayload }
+    if (Array.isArray(product.sizes) && product.sizes.length > 0) {
+      extendedPayload.sizes = product.sizes
+    }
+    if (Array.isArray(product.colorVariants)) {
+      extendedPayload.color_variants = product.colorVariants
+    }
 
-    const { error } = await supabase.from('products').upsert([payload])
+    const { error } = await supabase.from('products').upsert([extendedPayload])
     if (error) {
+      if (
+        error.code === 'PGRST204' ||
+        error.code === '42703' ||
+        error.message?.toLowerCase().includes('sizes') ||
+        error.message?.toLowerCase().includes('color_variants')
+      ) {
+        const { error: retryError } = await supabase.from('products').upsert([basePayload])
+        if (!retryError) return true
+      }
       console.error('Save product error:', error)
       return false
     }
@@ -216,7 +234,7 @@ export async function deleteProductFromDB(productId: number): Promise<boolean> {
 export async function bulkCreateProductsInDB(products: DBProduct[]): Promise<boolean> {
   if (!isSupabaseConfigured() || !supabase) return false
   try {
-    const payload = products.map(product => ({
+    const basePayload = products.map(product => ({
       id: product.id,
       name: product.name,
       price: product.price,
@@ -232,8 +250,26 @@ export async function bulkCreateProductsInDB(products: DBProduct[]): Promise<boo
       description: product.description || '',
       stock: product.stock ?? 100
     }))
-    const { error } = await supabase.from('products').upsert(payload)
-    return !error
+    const extendedPayload = products.map((product, idx) => {
+      const item: any = { ...basePayload[idx] }
+      if (Array.isArray(product.sizes) && product.sizes.length > 0) item.sizes = product.sizes
+      if (Array.isArray(product.colorVariants)) item.color_variants = product.colorVariants
+      return item
+    })
+    const { error } = await supabase.from('products').upsert(extendedPayload)
+    if (error) {
+      if (
+        error.code === 'PGRST204' ||
+        error.code === '42703' ||
+        error.message?.toLowerCase().includes('sizes') ||
+        error.message?.toLowerCase().includes('color_variants')
+      ) {
+        const { error: retryError } = await supabase.from('products').upsert(basePayload)
+        return !retryError
+      }
+      return false
+    }
+    return true
   } catch (err) {
     console.error('Bulk save products error:', err)
     return false
