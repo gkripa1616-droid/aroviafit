@@ -1527,7 +1527,9 @@ export default function AdminPanel({
               </div>
               <p className="mt-1 font-mono break-all text-red-700">{syncError}</p>
               <p className="mt-1 text-red-600">
-                Products may only be saved in this browser&apos;s local storage until Supabase accepts the write. Fix the DB/RLS/column issue (see 📄 SQL) and click Push to DB.
+                {syncError.toLowerCase().includes('failed to fetch')
+                  ? 'Supabase host unreachable (project deleted/paused, wrong VITE_SUPABASE_URL, or ISP blocking supabase.co). Products are currently only in this browser\'s local storage.'
+                  : "Products may only be saved in this browser's local storage until Supabase accepts the write. Fix the DB/RLS/column issue (see 📄 SQL) and click Push to DB."}
               </p>
             </div>
             {onPushAllToDB && (

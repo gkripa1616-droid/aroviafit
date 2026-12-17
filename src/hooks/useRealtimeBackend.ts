@@ -1319,7 +1319,7 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     orders,
     payments,
     activityLog,
-    isConnected: configured && isConnected,
+    isConnected: configured && isConnected && !syncError,
     isConfigured: configured,
     lastRealtimeEvent,
     syncError,

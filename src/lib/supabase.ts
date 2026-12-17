@@ -1,9 +1,9 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 
 const supabaseUrl =
-  import.meta.env.VITE_SUPABASE_URL || 'https://xoimvvfeyvhwwpwxczqh.supabase.co'
+  import.meta.env.VITE_SUPABASE_URL || 'https://tggtfsewzvvztqlkhjwz.supabase.co'
 const supabaseAnonKey =
-  import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_OjvbgdlsFOs381Rx3Vc82A_4CRNq6gP'
+  import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_Rvv1CX6-9ZIz-vHJD79XsQ_3yVXtAl7'
 
 export const isSupabaseConfigured = (): boolean => {
   return (

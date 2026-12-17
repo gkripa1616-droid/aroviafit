@@ -133,6 +133,7 @@ ALTER TABLE public.payments REPLICA IDENTITY FULL;
 -- ============================================================================
 
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cart_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.wishlist ENABLE ROW LEVEL SECURITY;
@@ -145,11 +146,14 @@ CREATE POLICY "Allow public read access to products" ON public.products FOR SELE
 DROP POLICY IF EXISTS "Allow public insert/update to products" ON public.products;
 CREATE POLICY "Allow public insert/update to products" ON public.products FOR ALL USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Allow public access to categories" ON public.categories;
+CREATE POLICY "Allow public access to categories" ON public.categories FOR ALL USING (true) WITH CHECK (true);
+
 DROP POLICY IF EXISTS "Allow public read access to reviews" ON public.reviews;
 CREATE POLICY "Allow public read access to reviews" ON public.reviews FOR SELECT USING (true);
 
 DROP POLICY IF EXISTS "Allow public insert to reviews" ON public.reviews;
-CREATE POLICY "Allow public insert to reviews" ON public.reviews FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow public insert to reviews" ON public.reviews FOR ALL USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Allow public access to cart_items" ON public.cart_items;
 CREATE POLICY "Allow public access to cart_items" ON public.cart_items FOR ALL USING (true) WITH CHECK (true);
@@ -207,7 +211,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
-    ALTER PUBLICATION supabase_realtime ADD TABLE public.products, public.reviews, public.cart_items, public.wishlist, public.orders, public.payments;
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.products, public.categories, public.reviews, public.cart_items, public.wishlist, public.orders, public.payments;
   END IF;
 EXCEPTION
   WHEN duplicate_object THEN
