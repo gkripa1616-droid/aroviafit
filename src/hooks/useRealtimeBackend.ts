@@ -52,6 +52,7 @@ import { bookBlitzshipShipment } from '../services/blitzshipService'
 export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews: DBReview[]) {
   const configured = isSupabaseConfigured()
   const hasLoadedFromSupabaseRef = useRef(false)
+  const lastSyncTimestampRef = useRef(0)
 
   const [categories, setCategories] = useState<DBCategory[]>(() => {
     const baseCats = getSyncStoredCategories()
@@ -212,10 +213,18 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
         // Supabase dbProds is the STRICT single source of truth — never add deleted or hardcoded LIVE_PRODUCTS back!
         resolvedAuthoritativeProds = dbProds.map(dbP => {
           const localMatch = localMap.get(Number(dbP.id))
+          const dbColorSet = new Set((dbP.colors || []).map(c => c.toLowerCase().trim()))
+          const safeLocalVariants =
+            localMatch?.colorVariants && localMatch.colorVariants.length > 0
+              ? localMatch.colorVariants.filter(v => v.color && dbColorSet.has(v.color.toLowerCase().trim()))
+              : undefined
           const enriched: DBProduct = {
             ...dbP,
             sizes: dbP.sizes && dbP.sizes.length > 0 ? dbP.sizes : localMatch?.sizes,
-            colorVariants: dbP.colorVariants && dbP.colorVariants.length > 0 ? dbP.colorVariants : localMatch?.colorVariants
+            colorVariants:
+              dbP.colorVariants && dbP.colorVariants.length > 0
+                ? dbP.colorVariants
+                : (safeLocalVariants && safeLocalVariants.length > 0 ? safeLocalVariants : undefined)
           }
           return sanitizeProduct(enriched)
         })
@@ -372,6 +381,21 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
       }
     )
 
+    // Listen for live Categories changes
+    channel.on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'categories' },
+      () => {
+        setLastRealtimeEvent('Categories updated live!')
+        fetchCategoriesFromDB().then(dbCats => {
+          if (dbCats && dbCats.length > 0) {
+            setCategories(dbCats)
+            saveStoredCategories(dbCats)
+          }
+        })
+      }
+    )
+
     // Listen for live Review submissions
     channel.on(
       'postgres_changes',
@@ -452,7 +476,67 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
       }
     })
 
+    // Auto-sync from Supabase on tab focus, visibility return, and every 15s while visible
+    // Ensures anything added/edited on Hosted Website appears automatically in Localhost too!
+    const syncCatalogFromSupabase = async () => {
+      const now = Date.now()
+      if (now - lastSyncTimestampRef.current < 2500) return
+      lastSyncTimestampRef.current = now
+      try {
+        const [dbProds, dbCats] = await Promise.all([
+          fetchProductsFromDB(),
+          fetchCategoriesFromDB()
+        ])
+        if (dbProds !== null) {
+          hasLoadedFromSupabaseRef.current = true
+          const localProds = await getStoredProducts()
+          const localMap = new Map<number, DBProduct>()
+          ;(localProds || []).forEach(lp => localMap.set(Number(lp.id), lp))
+
+          const authoritative = dbProds.map(dbP => {
+            const localMatch = localMap.get(Number(dbP.id))
+            const dbColorSet = new Set((dbP.colors || []).map(c => c.toLowerCase().trim()))
+            const safeLocalVariants =
+              localMatch?.colorVariants && localMatch.colorVariants.length > 0
+                ? localMatch.colorVariants.filter(v => v.color && dbColorSet.has(v.color.toLowerCase().trim()))
+                : undefined
+            return sanitizeProduct({
+              ...dbP,
+              sizes: dbP.sizes && dbP.sizes.length > 0 ? dbP.sizes : localMatch?.sizes,
+              colorVariants:
+                dbP.colorVariants && dbP.colorVariants.length > 0
+                  ? dbP.colorVariants
+                  : (safeLocalVariants && safeLocalVariants.length > 0 ? safeLocalVariants : undefined)
+            })
+          })
+          setProducts(authoritative)
+          saveStoredProducts(authoritative)
+        }
+        if (dbCats && dbCats.length > 0) {
+          setCategories(dbCats)
+          saveStoredCategories(dbCats)
+        }
+      } catch (e) {}
+    }
+
+    const handleFocusOrVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncCatalogFromSupabase()
+      }
+    }
+
+    window.addEventListener('focus', handleFocusOrVisible)
+    document.addEventListener('visibilitychange', handleFocusOrVisible)
+    const pollInterval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncCatalogFromSupabase()
+      }
+    }, 15000)
+
     return () => {
+      window.removeEventListener('focus', handleFocusOrVisible)
+      document.removeEventListener('visibilitychange', handleFocusOrVisible)
+      clearInterval(pollInterval)
       supabase?.removeChannel(channel)
     }
   }, [configured])

@@ -366,6 +366,7 @@ export default function AdminPanel({
   const [isNewProdModal, setIsNewProdModal] = useState(false)
   const [deleteConfirmProd, setDeleteConfirmProd] = useState<DBProduct | null>(null)
   const [customSizeInput, setCustomSizeInput] = useState('')
+  const [linkProductSearch, setLinkProductSearch] = useState('')
   const [customColorInput, setCustomColorInput] = useState('#3b82f6')
   const [customColorLabel, setCustomColorLabel] = useState('')
   const [autoSyncReverseLinks, setAutoSyncReverseLinks] = useState(true)
@@ -663,7 +664,7 @@ export default function AdminPanel({
       badge: 'NEW',
       imgId: selectedPhotoUrls[0],
       images: selectedPhotoUrls,
-      colors: ['#111111', '#6b7280'],
+      colors: [],
       category: firstCat,
       subCategory: firstSubCat,
       sub_category: firstSubCat,
@@ -900,6 +901,79 @@ export default function AdminPanel({
     return []
   }
 
+  const getTargetProductColorInfo = (targetProd: DBProduct): { color: string; label: string } => {
+    const selfVar = Array.isArray(targetProd.colorVariants)
+      ? targetProd.colorVariants.find(v => v.productId && Number(v.productId) === Number(targetProd.id)) || targetProd.colorVariants[0]
+      : undefined
+    let color = selfVar?.color || getProductSelfColor(targetProd)
+    const nameLower = (targetProd.name || '').toLowerCase()
+    const presetByName = COLOR_PALETTE_PRESETS.find(p => nameLower.includes(p.label.toLowerCase()))
+    if ((!color || color.toLowerCase() === '#111111') && presetByName && !nameLower.includes('black')) {
+      color = presetByName.color
+    }
+    const label =
+      selfVar?.label?.trim() ||
+      (getColorName(color) && getColorName(color) !== color ? getColorName(color) : '') ||
+      presetByName?.label ||
+      targetProd.name
+    return { color, label }
+  }
+
+  const handleQuickLinkProductAsColor = (targetProd: DBProduct) => {
+    if (!editingProd) return
+    const currentVariants = getEditingProdVariants()
+    const existingIdx = currentVariants.findIndex(
+      v => v.productId && Number(v.productId) === Number(targetProd.id)
+    )
+
+    if (existingIdx >= 0) {
+      const updatedVariants = currentVariants.filter((_, i) => i !== existingIdx)
+      setEditingProd({
+        ...editingProd,
+        colorVariants: updatedVariants,
+        colors: updatedVariants.map(v => v.color)
+      })
+      showToast(`Unlinked "${targetProd.name}" from color variants`)
+      return
+    }
+
+    const { color, label } = getTargetProductColorInfo(targetProd)
+    // If an unlinked swatch with same hex already exists, attach this productId to it
+    const unlinkedSameHexIdx = currentVariants.findIndex(
+      v => !v.productId && v.color.toLowerCase() === color.toLowerCase()
+    )
+
+    let updatedVariants: ColorVariant[]
+    if (unlinkedSameHexIdx >= 0) {
+      updatedVariants = currentVariants.map((v, i) =>
+        i === unlinkedSameHexIdx ? { ...v, label: v.label || label, productId: targetProd.id } : v
+      )
+    } else {
+      updatedVariants = [
+        ...currentVariants,
+        {
+          color,
+          label,
+          productId: targetProd.id
+        }
+      ]
+    }
+
+    setEditingProd({
+      ...editingProd,
+      colorVariants: updatedVariants,
+      colors: updatedVariants.map(v => v.color)
+    })
+    if (soundEnabled) playNotificationSound('success')
+    showToast(`🔗 Linked "${targetProd.name}" (${label}) as color swatch!`)
+
+    setTimeout(() => {
+      if (variantsListRef.current) {
+        variantsListRef.current.scrollTo({ top: variantsListRef.current.scrollHeight, behavior: 'smooth' })
+      }
+    }, 50)
+  }
+
   const handleAddColorToEditingProd = (hex: string, label?: string, linkedProdId?: number) => {
     if (!editingProd) return
     const currentVariants = getEditingProdVariants()
@@ -1001,7 +1075,8 @@ export default function AdminPanel({
         activeLinkedIds.add(Number(variant.productId))
         const targetProd = products.find(p => Number(p.id) === Number(variant.productId))
         if (targetProd) {
-          const targetSelfColor = getProductSelfColor(targetProd).toLowerCase()
+          const selfVarInMaster = masterVariants.find(v => v.productId && Number(v.productId) === Number(targetProd.id))
+          const targetSelfColor = (selfVarInMaster?.color || getProductSelfColor(targetProd)).toLowerCase()
           // Reorder variants so target product's self color is first
           const reordered = [...masterVariants].sort((a, b) => {
             if (a.color.toLowerCase() === targetSelfColor) return -1
@@ -1124,7 +1199,8 @@ export default function AdminPanel({
           activeLinkedIds.add(Number(variant.productId))
           const targetProd = products.find(p => Number(p.id) === Number(variant.productId))
           if (targetProd) {
-            const targetSelfColor = getProductSelfColor(targetProd).toLowerCase()
+            const selfVarInMaster = masterVariants.find(v => v.productId && Number(v.productId) === Number(targetProd.id))
+            const targetSelfColor = (selfVarInMaster?.color || getProductSelfColor(targetProd)).toLowerCase()
             const reordered = [...masterVariants].sort((a, b) => {
               if (a.color.toLowerCase() === targetSelfColor) return -1
               if (b.color.toLowerCase() === targetSelfColor) return 1
@@ -1479,7 +1555,7 @@ export default function AdminPanel({
                         badge: 'NEW',
                         imgId: '',
                         images: [],
-                        colors: ['#111111', '#6b7280'],
+                        colors: [],
                         category: categories[0]?.name || 'Bottoms',
                         subCategory: categories[0]?.subCategories[0] || '',
                         description: '',
@@ -1780,7 +1856,7 @@ export default function AdminPanel({
                       badge: 'NEW',
                       imgId: '',
                       images: [],
-                      colors: ['#111111', '#6b7280'],
+                      colors: [],
                       category: firstCat,
                       subCategory: firstSubCat,
                       sub_category: firstSubCat,
@@ -3337,6 +3413,102 @@ export default function AdminPanel({
                   )}
                 </div>
 
+                {/* Direct Link Other Products as Color Variants */}
+                {(() => {
+                  const otherProducts = products.filter(p => Number(p.id) !== Number(editingProd.id))
+                  if (otherProducts.length === 0) return null
+                  const q = linkProductSearch.trim().toLowerCase()
+                  const sortedOthers = [...otherProducts]
+                    .filter(p =>
+                      !q ||
+                      p.name.toLowerCase().includes(q) ||
+                      (p.category || '').toLowerCase().includes(q) ||
+                      String(p.id).includes(q)
+                    )
+                    .sort((a, b) => {
+                      const aSame = (a.category || '').toLowerCase() === (editingProd.category || '').toLowerCase() ? 0 : 1
+                      const bSame = (b.category || '').toLowerCase() === (editingProd.category || '').toLowerCase() ? 0 : 1
+                      return aSame - bSame
+                    })
+                  const currentVariants = getEditingProdVariants()
+                  return (
+                    <div className="space-y-2 pt-2 border-t border-zinc-200">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-950 flex items-center gap-1.5">
+                            <span>🔗 Direct Link Other Products as Colors</span>
+                            <span className="text-[9px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full font-bold">
+                              1-Click Add
+                            </span>
+                          </span>
+                          <p className="text-[10px] text-zinc-500">
+                            Click any other product below to directly add &amp; link it as a color option on this product!
+                          </p>
+                        </div>
+                        {otherProducts.length > 5 && (
+                          <input
+                            type="text"
+                            value={linkProductSearch}
+                            onChange={e => setLinkProductSearch(e.target.value)}
+                            placeholder="Search product..."
+                            className="w-40 text-[11px] bg-white border border-zinc-300 rounded-lg px-2.5 py-1 focus:border-black"
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-2 bg-white rounded-xl border border-indigo-200/80">
+                        {sortedOthers.length === 0 ? (
+                          <span className="text-[11px] text-zinc-400 italic px-1">No matching products found.</span>
+                        ) : (
+                          sortedOthers.map(other => {
+                            const isLinked = currentVariants.some(
+                              v => v.productId && Number(v.productId) === Number(other.id)
+                            )
+                            const { color, label } = getTargetProductColorInfo(other)
+                            const isSameCat = (other.category || '').toLowerCase() === (editingProd.category || '').toLowerCase()
+                            return (
+                              <button
+                                key={other.id}
+                                type="button"
+                                onClick={() => handleQuickLinkProductAsColor(other)}
+                                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left text-[11px] border transition-all cursor-pointer ${
+                                  isLinked
+                                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs hover:bg-red-600 hover:border-red-600'
+                                    : 'bg-zinc-50/80 hover:bg-indigo-50 border-zinc-200 hover:border-indigo-400 text-zinc-800'
+                                }`}
+                                title={isLinked ? `Click to unlink "${other.name}"` : `Click to link "${other.name}" (${label}) as a color`}
+                              >
+                                {isValidImg(other.imgId) && (
+                                  <img
+                                    src={other.imgId}
+                                    alt=""
+                                    className="w-6 h-6 rounded-md object-cover border border-black/10 shrink-0"
+                                  />
+                                )}
+                                <span
+                                  className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0"
+                                  style={{ backgroundColor: color }}
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-bold truncate max-w-[145px] leading-tight">{other.name}</div>
+                                  <div className={`text-[9px] truncate max-w-[145px] ${isLinked ? 'text-indigo-100' : 'text-zinc-500'}`}>
+                                    {label}{isSameCat ? ' • Same Cat' : ''}
+                                  </div>
+                                </div>
+                                <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-md shrink-0 ${
+                                  isLinked ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'
+                                }`}>
+                                  {isLinked ? '✓ Linked' : '+ Link'}
+                                </span>
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )
+                })()}
+
                 {/* Preset Color Palette Quick Pick */}
                 <div className="space-y-1.5 pt-2 border-t border-zinc-200">
                   <div className="flex items-center justify-between">
@@ -4177,69 +4349,49 @@ export default function AdminPanel({
       {/* ========================================================================= */}
       {/* MODAL 11: SQL SCHEMA MODAL */}
       {/* ========================================================================= */}
-      {showSqlModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 border border-zinc-200">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
-              <h3 className="font-extrabold text-base text-zinc-900">📄 Supabase Realtime SQL Migration Script</h3>
-              <button onClick={() => setShowSqlModal(false)} className="text-zinc-400 font-bold">✕</button>
-            </div>
-            <p className="text-xs text-zinc-500">
-              Copy this SQL script into your Supabase SQL Editor to enable real-time replication for products, categories, orders, and reviews.
-            </p>
-            <pre className="bg-zinc-950 text-emerald-400 p-4 rounded-xl text-[11px] font-mono max-h-72 overflow-y-auto">
-              {`-- Products Table
-CREATE TABLE IF NOT EXISTS public.products (
-    id BIGINT PRIMARY KEY,
-    name TEXT NOT NULL,
-    price NUMERIC NOT NULL,
-    mrp NUMERIC NOT NULL,
-    rating NUMERIC DEFAULT 4.8,
-    reviews INTEGER DEFAULT 0,
-    badge TEXT DEFAULT '',
-    img_id TEXT NOT NULL,
-    images TEXT[] DEFAULT '{}',
-    colors TEXT[] DEFAULT '{}',
-    sizes TEXT[] DEFAULT '{}',
-    category TEXT NOT NULL,
-    sub_category TEXT DEFAULT '',
-    description TEXT DEFAULT '',
-    stock INTEGER DEFAULT 100,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
+      {showSqlModal && (() => {
+        const sqlScript = `-- Products Table & Optional Columns
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS images TEXT[] DEFAULT '{}';
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS sizes TEXT[] DEFAULT '{}';
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS color_variants JSONB DEFAULT '[]';
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS stock INTEGER DEFAULT 100;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS sub_category TEXT DEFAULT '';
 
--- Categories Table
-CREATE TABLE IF NOT EXISTS public.categories (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    name TEXT NOT NULL UNIQUE,
-    sub_categories TEXT[] DEFAULT '{}',
-    display_order INTEGER DEFAULT 0,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
-
--- Enable Realtime
+-- Enable Full Realtime Updates & Deletes
+ALTER TABLE public.products REPLICA IDENTITY FULL;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.products;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.categories;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.orders;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.reviews;`}
-            </pre>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(`-- See supabase_schema.sql in project root`)
-                  showToast('SQL script copied to clipboard!')
-                }}
-                className="px-4 py-2 bg-black text-white rounded-xl text-xs font-bold"
-              >
-                Copy SQL
-              </button>
-              <button onClick={() => setShowSqlModal(false)} className="px-4 py-2 border rounded-xl text-xs font-bold">
-                Close
-              </button>
+ALTER PUBLICATION supabase_realtime ADD TABLE public.categories;`
+        return (
+          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 border border-zinc-200">
+              <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+                <h3 className="font-extrabold text-base text-zinc-900">📄 Supabase Realtime SQL Migration Script</h3>
+                <button onClick={() => setShowSqlModal(false)} className="text-zinc-400 font-bold cursor-pointer">✕</button>
+              </div>
+              <p className="text-xs text-zinc-500">
+                Copy &amp; run this SQL in your Supabase SQL Editor so products, custom sizes, color links, and categories sync live between Hosted &amp; Localhost.
+              </p>
+              <pre className="bg-zinc-950 text-emerald-400 p-4 rounded-xl text-[11px] font-mono max-h-72 overflow-y-auto whitespace-pre-wrap">
+                {sqlScript}
+              </pre>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(sqlScript)
+                    showToast('✓ Full SQL migration script copied to clipboard!')
+                  }}
+                  className="px-4 py-2 bg-black text-white rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Copy SQL
+                </button>
+                <button onClick={() => setShowSqlModal(false)} className="px-4 py-2 border rounded-xl text-xs font-bold cursor-pointer">
+                  Close
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* ========================================================================= */}
       {/* MODAL 12: REALTIME BLITZSHIPZ TRACKING MODAL */}

@@ -202,12 +202,19 @@ export async function createOrUpdateProductInDB(product: DBProduct): Promise<boo
 
     const { error } = await supabase.from('products').upsert([extendedPayload])
     if (error) {
-      if (
-        error.code === 'PGRST204' ||
-        error.code === '42703' ||
-        error.message?.toLowerCase().includes('sizes') ||
-        error.message?.toLowerCase().includes('color_variants')
-      ) {
+      const msg = (error.message || '').toLowerCase()
+      const missingCol = error.code === 'PGRST204' || error.code === '42703' || msg.includes('sizes') || msg.includes('color_variants')
+      if (missingCol) {
+        // Retry keeping whichever optional column exists before dropping both
+        if (msg.includes('color_variants') && extendedPayload.sizes) {
+          const withoutColorVariants = { ...basePayload, sizes: extendedPayload.sizes }
+          const { error: errSizesOnly } = await supabase.from('products').upsert([withoutColorVariants])
+          if (!errSizesOnly) return true
+        } else if (msg.includes('sizes') && extendedPayload.color_variants) {
+          const withoutSizes = { ...basePayload, color_variants: extendedPayload.color_variants }
+          const { error: errVariantsOnly } = await supabase.from('products').upsert([withoutSizes])
+          if (!errVariantsOnly) return true
+        }
         const { error: retryError } = await supabase.from('products').upsert([basePayload])
         if (!retryError) return true
       }
