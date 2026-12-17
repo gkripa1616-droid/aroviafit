@@ -129,6 +129,8 @@ export interface AdminPanelProps {
   isConnected: boolean
   isConfigured: boolean
   lastRealtimeEvent?: string
+  syncError?: string | null
+  onPushAllToDB?: () => Promise<{ ok: boolean; count: number; error: string | null }>
   onSaveProduct: (p: DBProduct) => void
   onDeleteProduct: (id: number) => void
   onUpdateProductStock: (id: number, stock: number) => void
@@ -235,6 +237,8 @@ export default function AdminPanel({
   isConnected,
   isConfigured,
   lastRealtimeEvent,
+  syncError,
+  onPushAllToDB,
   onSaveProduct,
   onDeleteProduct,
   onUpdateProductStock,
@@ -268,6 +272,7 @@ export default function AdminPanel({
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [isSimulating, setIsSimulating] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [isPushing, setIsPushing] = useState(false)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   // Multi-Selection State for Bulk Operations
@@ -1372,6 +1377,27 @@ export default function AdminPanel({
               <span className="hidden sm:inline">Sync DB</span>
             </button>
 
+            {onPushAllToDB && (
+              <button
+                onClick={async () => {
+                  setIsPushing(true)
+                  const res = await onPushAllToDB()
+                  setIsPushing(false)
+                  if (res.ok) {
+                    showToast(`Pushed ${res.count} product(s) to Supabase DB!`)
+                  } else {
+                    showToast(`Push failed: ${res.error || 'Unknown error'}`)
+                  }
+                }}
+                disabled={isPushing}
+                title="Push all products shown here into shared Supabase DB so localhost & hosted stay 100% synced"
+                className="bg-blue-600 hover:bg-blue-500 border border-blue-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              >
+                <span>{isPushing ? '⏳' : '☁️'}</span>
+                <span className="hidden sm:inline">Push to DB ({products.length})</span>
+              </button>
+            )}
+
             <button
               onClick={() => setShowSqlModal(true)}
               className="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-blue-400 text-xs font-bold px-2.5 py-1.5 rounded-lg"
@@ -1493,6 +1519,37 @@ export default function AdminPanel({
 
       {/* ─── Main Tab Content ────────────────────────────────────────────────── */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6">
+        {syncError && (
+          <div className="mb-5 bg-red-50 border border-red-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-red-900">
+              <div className="font-bold text-sm flex items-center gap-1.5">
+                <span>⚠️ Supabase Sync Issue Detected</span>
+              </div>
+              <p className="mt-1 font-mono break-all text-red-700">{syncError}</p>
+              <p className="mt-1 text-red-600">
+                Products may only be saved in this browser&apos;s local storage until Supabase accepts the write. Fix the DB/RLS/column issue (see 📄 SQL) and click Push to DB.
+              </p>
+            </div>
+            {onPushAllToDB && (
+              <button
+                onClick={async () => {
+                  setIsPushing(true)
+                  const res = await onPushAllToDB()
+                  setIsPushing(false)
+                  if (res.ok) {
+                    showToast(`Pushed ${res.count} product(s) to Supabase DB!`)
+                  } else {
+                    showToast(`Push failed: ${res.error || 'Unknown error'}`)
+                  }
+                }}
+                disabled={isPushing}
+                className="shrink-0 bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition-colors disabled:opacity-50"
+              >
+                {isPushing ? 'Pushing...' : 'Retry Push to DB'}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* ========================================================================= */}
         {/* TAB 1: OVERVIEW & TELEMETRY */}

@@ -139,14 +139,22 @@ export async function uploadMultipleImages(
 }
 
 // ─── Products ────────────────────────────────────────────────────────────────
+let lastSupabaseSyncError: string | null = null
+export const getLastSupabaseError = (): string | null => lastSupabaseSyncError
+
 export async function fetchProductsFromDB(): Promise<DBProduct[] | null> {
-  if (!isSupabaseConfigured() || !supabase) return null
+  if (!isSupabaseConfigured() || !supabase) {
+    lastSupabaseSyncError = 'Supabase is not configured'
+    return null
+  }
   try {
     const { data, error } = await supabase.from('products').select('*').order('id', { ascending: true })
     if (error || !data) {
+      lastSupabaseSyncError = error?.message || 'Unknown error fetching products'
       console.warn('Supabase fetchProducts error, falling back:', error)
       return null
     }
+    lastSupabaseSyncError = null
     return data.map(p => ({
       id: Number(p.id),
       name: p.name,
@@ -209,20 +217,34 @@ export async function createOrUpdateProductInDB(product: DBProduct): Promise<boo
         if (msg.includes('color_variants') && extendedPayload.sizes) {
           const withoutColorVariants = { ...basePayload, sizes: extendedPayload.sizes }
           const { error: errSizesOnly } = await supabase.from('products').upsert([withoutColorVariants])
-          if (!errSizesOnly) return true
+          if (!errSizesOnly) {
+            lastSupabaseSyncError = null
+            return true
+          }
         } else if (msg.includes('sizes') && extendedPayload.color_variants) {
           const withoutSizes = { ...basePayload, color_variants: extendedPayload.color_variants }
           const { error: errVariantsOnly } = await supabase.from('products').upsert([withoutSizes])
-          if (!errVariantsOnly) return true
+          if (!errVariantsOnly) {
+            lastSupabaseSyncError = null
+            return true
+          }
         }
         const { error: retryError } = await supabase.from('products').upsert([basePayload])
-        if (!retryError) return true
+        if (!retryError) {
+          lastSupabaseSyncError = null
+          return true
+        }
+        lastSupabaseSyncError = retryError.message || 'Retry save failed'
+      } else {
+        lastSupabaseSyncError = error.message || 'Save product failed'
       }
       console.error('Save product error:', error)
       return false
     }
+    lastSupabaseSyncError = null
     return true
-  } catch (err) {
+  } catch (err: any) {
+    lastSupabaseSyncError = err?.message || 'Save product exception'
     console.error('Save product exception:', err)
     return false
   }
@@ -265,19 +287,23 @@ export async function bulkCreateProductsInDB(products: DBProduct[]): Promise<boo
     })
     const { error } = await supabase.from('products').upsert(extendedPayload)
     if (error) {
-      if (
-        error.code === 'PGRST204' ||
-        error.code === '42703' ||
-        error.message?.toLowerCase().includes('sizes') ||
-        error.message?.toLowerCase().includes('color_variants')
-      ) {
+      const msg = (error.message || '').toLowerCase()
+      if (error.code === 'PGRST204' || error.code === '42703' || msg.includes('sizes') || msg.includes('color_variants')) {
         const { error: retryError } = await supabase.from('products').upsert(basePayload)
-        return !retryError
+        if (!retryError) {
+          lastSupabaseSyncError = null
+          return true
+        }
+        lastSupabaseSyncError = retryError.message || 'Bulk save retry failed'
+        return false
       }
+      lastSupabaseSyncError = error.message || 'Bulk save failed'
       return false
     }
+    lastSupabaseSyncError = null
     return true
-  } catch (err) {
+  } catch (err: any) {
+    lastSupabaseSyncError = err?.message || 'Bulk save exception'
     console.error('Bulk save products error:', err)
     return false
   }

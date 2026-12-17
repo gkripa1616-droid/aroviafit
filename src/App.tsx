@@ -3271,6 +3271,7 @@ export default function App() {
     isConnected,
     isConfigured,
     lastRealtimeEvent,
+    syncError,
     addReview,
     deleteReview,
     syncCartItem,
@@ -3282,6 +3283,7 @@ export default function App() {
     deleteOrder,
     refundOrder,
     saveProduct,
+    pushAllProductsToDB,
     deleteProduct,
     updateProductStock,
     bulkAdjustStock,
@@ -3705,7 +3707,9 @@ export default function App() {
               isConnected={isConnected}
               isConfigured={isConfigured}
               lastRealtimeEvent={lastRealtimeEvent}
+              syncError={syncError}
               onSaveProduct={saveProduct}
+              onPushAllToDB={pushAllProductsToDB}
               onDeleteProduct={deleteProduct}
               onUpdateProductStock={updateProductStock}
               onBulkAdjustStock={bulkAdjustStock}

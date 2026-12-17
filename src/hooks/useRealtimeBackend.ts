@@ -34,7 +34,8 @@ import {
   bulkAttachImagesInDB,
   fetchCategoriesFromDB,
   saveCategoriesToDB,
-  deleteCategoryFromDB
+  deleteCategoryFromDB,
+  getLastSupabaseError
 } from '../services/supabaseBackend'
 import {
   getStoredProducts,
@@ -122,6 +123,7 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
 
   const [isConnected, setIsConnected] = useState<boolean>(false)
   const [lastRealtimeEvent, setLastRealtimeEvent] = useState<string>('')
+  const [syncError, setSyncError] = useState<string | null>(null)
 
   const logActivity = (text: string) => {
     const logItem = {
@@ -207,6 +209,8 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
 
       if (dbProds !== null && isMounted) {
         hasLoadedFromSupabaseRef.current = true
+        setSyncError(null)
+        logActivity(`Loaded ${dbProds.length} product(s) from Supabase DB`)
         const localMap = new Map<number, DBProduct>()
         ;(localStoredProds || []).forEach(lp => localMap.set(Number(lp.id), lp))
 
@@ -232,6 +236,9 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
         setProducts(resolvedAuthoritativeProds)
         saveStoredProducts(resolvedAuthoritativeProds)
       } else if (dbProds === null && isMounted) {
+        const errMsg = getLastSupabaseError() || 'Supabase fetch returned error'
+        setSyncError(errMsg)
+        logActivity(`⚠️ Supabase fetch failed: ${errMsg}`)
         // Offline / Supabase fetch failed: fall back gracefully to local storage or initialProducts
         const fallbackList = (localStoredProds && localStoredProds.length > 0)
           ? localStoredProds
@@ -489,6 +496,7 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
         ])
         if (dbProds !== null) {
           hasLoadedFromSupabaseRef.current = true
+          setSyncError(null)
           const localProds = await getStoredProducts()
           const localMap = new Map<number, DBProduct>()
           ;(localProds || []).forEach(lp => localMap.set(Number(lp.id), lp))
@@ -511,6 +519,9 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
           })
           setProducts(authoritative)
           saveStoredProducts(authoritative)
+        } else {
+          const errMsg = getLastSupabaseError() || 'Supabase sync error'
+          setSyncError(errMsg)
         }
         if (dbCats && dbCats.length > 0) {
           setCategories(dbCats)
@@ -776,10 +787,22 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
 
     if (configured) {
       try {
-        await createOrUpdateProductInDB(prod)
-      } catch (e) {}
+        const ok = await createOrUpdateProductInDB(cleanProd)
+        if (!ok) {
+          const errMsg = getLastSupabaseError() || 'Failed to save product to Supabase DB'
+          setSyncError(errMsg)
+          logActivity(`⚠️ Saved locally only — Supabase rejected "${cleanProd.name}": ${errMsg}`)
+          return
+        }
+        setSyncError(null)
+      } catch (e: any) {
+        const errMsg = e?.message || 'Supabase save exception'
+        setSyncError(errMsg)
+        logActivity(`⚠️ Saved locally only — Supabase error for "${cleanProd.name}": ${errMsg}`)
+        return
+      }
     }
-    logActivity(`Admin saved product "${prod.name}"`)
+    logActivity(`Admin saved product "${cleanProd.name}" to Supabase`)
   }, [configured])
 
   const deleteProduct = useCallback(async (productId: number) => {
@@ -1171,6 +1194,7 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
       ])
       if (dbProds !== null) {
         hasLoadedFromSupabaseRef.current = true
+        setSyncError(null)
         setProducts(prev => {
           const prevMap = new Map<number, DBProduct>()
           prev.forEach(p => prevMap.set(Number(p.id), p))
@@ -1185,6 +1209,11 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
           saveStoredProducts(authoritative)
           return authoritative
         })
+        logActivity(`Loaded ${dbProds.length} product(s) from Supabase DB`)
+      } else {
+        const errMsg = getLastSupabaseError() || 'Supabase refresh returned error'
+        setSyncError(errMsg)
+        logActivity(`⚠️ Supabase refresh failed: ${errMsg}`)
       }
       if (dbOrders) setOrders(dbOrders)
       if (dbPayments) setPayments(dbPayments)
@@ -1194,7 +1223,6 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
         saveStoredCategories(dbCats)
       }
       setIsConnected(true)
-      logActivity('Data successfully refreshed from Supabase')
     } else {
       logActivity('Local fallback state active (No Supabase keys)')
     }
@@ -1255,6 +1283,33 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     return orderId
   }, [products, initialProducts, placeOrder, processRazorpayPayment])
 
+  const pushAllProductsToDB = useCallback(async (): Promise<{ ok: boolean; count: number; error: string | null }> => {
+    if (!configured) {
+      const msg = 'Supabase keys not configured'
+      setSyncError(msg)
+      return { ok: false, count: 0, error: msg }
+    }
+    const targetList = products.map(p => sanitizeProduct(p))
+    if (categories.length > 0) {
+      await saveCategoriesToDB(categories)
+    }
+    if (targetList.length === 0) {
+      setSyncError(null)
+      logActivity('Push to DB: 0 local products to push')
+      return { ok: true, count: 0, error: null }
+    }
+    const ok = await bulkCreateProductsInDB(targetList)
+    if (!ok) {
+      const errMsg = getLastSupabaseError() || 'Bulk push to Supabase failed'
+      setSyncError(errMsg)
+      logActivity(`⚠️ Push to DB failed: ${errMsg}`)
+      return { ok: false, count: 0, error: errMsg }
+    }
+    setSyncError(null)
+    logActivity(`Pushed ${targetList.length} product(s) to Supabase DB`)
+    return { ok: true, count: targetList.length, error: null }
+  }, [configured, products, categories])
+
   return {
     products,
     categories,
@@ -1267,6 +1322,8 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     isConnected: configured && isConnected,
     isConfigured: configured,
     lastRealtimeEvent,
+    syncError,
+    pushAllProductsToDB,
     addReview,
     deleteReview,
     syncCartItem,
