@@ -2667,7 +2667,10 @@ export default function AdminPanel({
                             <span className="text-xs text-zinc-400 italic">No subcategories defined</span>
                           ) : (
                             cat.subCategories.map(sub => {
-                              const subCount = products.filter(p => p.category === cat.name && (p.subCategory === sub || p.sub_category === sub)).length
+                              const subCount = products.filter(
+                                p => (p.category || '').toLowerCase() === cat.name.toLowerCase() &&
+                                  (p.subCategory || p.sub_category || '').toLowerCase() === sub.toLowerCase()
+                              ).length
                               return (
                                 <span
                                   key={sub}
@@ -2677,9 +2680,12 @@ export default function AdminPanel({
                                   <span className="text-[9px] text-zinc-400 font-mono">({subCount})</span>
                                   <button
                                     onClick={() => {
-                                      if (onDeleteSubCategory) onDeleteSubCategory(cat.name, sub)
+                                      if (onDeleteSubCategory) {
+                                        onDeleteSubCategory(cat.name, sub)
+                                        showToast(`Deleted subcategory "${sub}" from "${cat.name}"`)
+                                      }
                                     }}
-                                    className="text-zinc-400 hover:text-red-600 ml-0.5 text-[10px]"
+                                    className="text-zinc-400 hover:text-red-600 ml-0.5 text-[10px] cursor-pointer"
                                     title="Remove subcategory"
                                   >
                                     ✕

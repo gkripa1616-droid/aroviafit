@@ -58,7 +58,7 @@ let broadcastChannel: BroadcastChannel | null = null
 if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
   try {
     broadcastChannel = new BroadcastChannel('arovia_channel')
-  } catch (e) {}
+  } catch (e) { }
 }
 
 export function broadcastEvent(event: string, payload?: any) {
@@ -66,11 +66,11 @@ export function broadcastEvent(event: string, payload?: any) {
   try {
     broadcastChannel?.postMessage({ event, payload, timestamp: Date.now() })
     window.dispatchEvent(new CustomEvent(event, { detail: payload }))
-  } catch (e) {}
+  } catch (e) { }
 }
 
 export function onBroadcastEvent(event: string, callback: (payload?: any) => void) {
-  if (typeof window === 'undefined') return () => {}
+  if (typeof window === 'undefined') return () => { }
 
   const handleCustom = (e: any) => {
     callback(e.detail)
@@ -220,7 +220,7 @@ export async function getStoredProducts(): Promise<DBProduct[]> {
           return sanitized
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   return memoryProducts || []
@@ -241,7 +241,7 @@ export function getSyncStoredProducts(fallback: DBProduct[], allowFallback: bool
           return sanitized
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
   if (!allowFallback) {
     return []
@@ -299,8 +299,22 @@ function safeSaveProductsToLocalStorage(products: DBProduct[]) {
 
 // ─── Categories Storage ──────────────────────────────────────────────────────
 export async function getStoredCategories(): Promise<DBCategory[]> {
-  if (memoryCategories && memoryCategories.length > 0) {
+  if (memoryCategories !== null) {
     return memoryCategories
+  }
+
+  let hasExplicitSavedFlag = false
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('arovia_categories')
+      if (saved !== null) {
+        hasExplicitSavedFlag = true
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          memoryCategories = parsed
+        }
+      }
+    } catch (e) {}
   }
 
   const db = await openIndexedDB()
@@ -317,38 +331,43 @@ export async function getStoredCategories(): Promise<DBCategory[]> {
         memoryCategories = cats
         return cats
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (typeof window !== 'undefined') {
     try {
       const saved = localStorage.getItem('arovia_categories')
-      if (saved) {
+      if (saved !== null) {
         const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           memoryCategories = parsed
           return parsed
         }
       }
-    } catch (e) {}
+    } catch (e) { }
+  }
+
+  if (hasExplicitSavedFlag) {
+    memoryCategories = []
+    return []
   }
 
   return DEFAULT_TAXONOMY
 }
 
 export function getSyncStoredCategories(): DBCategory[] {
-  if (memoryCategories && memoryCategories.length > 0) return memoryCategories
+  if (memoryCategories !== null) return memoryCategories
   if (typeof window !== 'undefined') {
     try {
       const saved = localStorage.getItem('arovia_categories')
-      if (saved) {
+      if (saved !== null) {
         const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           memoryCategories = parsed
           return parsed
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
   return DEFAULT_TAXONOMY
 }
@@ -367,13 +386,13 @@ export async function saveStoredCategories(categories: DBCategory[]): Promise<vo
         tx.oncomplete = () => resolve()
         tx.onerror = () => reject(tx.error)
       })
-    } catch (e) {}
+    } catch (e) { }
   }
 
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem('arovia_categories', JSON.stringify(categories))
-    } catch (e) {}
+    } catch (e) { }
   }
 
   broadcastEvent('arovia_categories_updated', categories)

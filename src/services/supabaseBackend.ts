@@ -457,7 +457,7 @@ export async function fetchCategoriesFromDB(): Promise<DBCategory[] | null> {
       .from('categories')
       .select('*')
       .order('display_order', { ascending: true })
-    if (error || !data || data.length === 0) return null
+    if (error || !data) return null
     return data.map(c => ({
       id: c.id,
       name: c.name,
@@ -471,6 +471,7 @@ export async function fetchCategoriesFromDB(): Promise<DBCategory[] | null> {
 
 export async function saveCategoriesToDB(categories: DBCategory[]): Promise<boolean> {
   if (!isSupabaseConfigured() || !supabase) return false
+  if (categories.length === 0) return true
   try {
     const payload = categories.map((c, idx) => ({
       name: c.name,
@@ -488,7 +489,7 @@ export async function saveCategoriesToDB(categories: DBCategory[]): Promise<bool
 export async function deleteCategoryFromDB(categoryName: string): Promise<boolean> {
   if (!isSupabaseConfigured() || !supabase) return false
   try {
-    const { error } = await supabase.from('categories').delete().eq('name', categoryName)
+    const { error } = await supabase.from('categories').delete().ilike('name', categoryName.trim())
     return !error
   } catch {
     return false

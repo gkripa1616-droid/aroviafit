@@ -125,6 +125,12 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
   const [lastRealtimeEvent, setLastRealtimeEvent] = useState<string>('')
   const [syncError, setSyncError] = useState<string | null>(null)
 
+  // Refs prevent React 18/19 deferred updater bugs when reading/persisting categories & products synchronously
+  const categoriesRef = useRef<DBCategory[]>(categories)
+  const productsRef = useRef<DBProduct[]>(products)
+  useEffect(() => { categoriesRef.current = categories }, [categories])
+  useEffect(() => { productsRef.current = products }, [products])
+
   const logActivity = (text: string) => {
     const logItem = {
       id: Math.random().toString(36).substring(2, 9),
@@ -141,10 +147,12 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     async function loadStorage() {
       const idbProds = await getStoredProducts()
       if (isMounted && !hasLoadedFromSupabaseRef.current && idbProds && idbProds.length > 0) {
+        productsRef.current = idbProds
         setProducts(idbProds)
       }
       const idbCats = await getStoredCategories()
-      if (isMounted && !hasLoadedFromSupabaseRef.current && idbCats && idbCats.length > 0) {
+      if (isMounted && !hasLoadedFromSupabaseRef.current && idbCats) {
+        categoriesRef.current = idbCats
         setCategories(idbCats)
       }
     }
@@ -248,8 +256,8 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
       }
 
       const dbCats = await fetchCategoriesFromDB()
-      if (dbCats && dbCats.length > 0 && isMounted) {
-        // Supabase categories + only categories present on authoritative products
+      if (dbCats !== null && isMounted) {
+        // Supabase categories + only non-empty categories present on authoritative products
         const map = new Map<string, DBCategory>()
         dbCats.forEach(c => map.set(c.name.toLowerCase(), { ...c, subCategories: [...(c.subCategories || [])] }))
         resolvedAuthoritativeProds.forEach(p => {
@@ -266,6 +274,7 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
           }
         })
         const authoritativeCats = Array.from(map.values())
+        categoriesRef.current = authoritativeCats
         setCategories(authoritativeCats)
         saveStoredCategories(authoritativeCats)
       }
@@ -523,7 +532,8 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
           const errMsg = getLastSupabaseError() || 'Supabase sync error'
           setSyncError(errMsg)
         }
-        if (dbCats && dbCats.length > 0) {
+        if (dbCats !== null) {
+          categoriesRef.current = dbCats
           setCategories(dbCats)
           saveStoredCategories(dbCats)
         }
@@ -987,15 +997,13 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
   const addCategory = useCallback(async (name: string, subCategories: string[] = []) => {
     const trimmed = name.trim()
     if (!trimmed) return
-    let updatedCategories: DBCategory[] = []
-    setCategories(prev => {
-      if (prev.some(c => c.name.toLowerCase() === trimmed.toLowerCase())) {
-        updatedCategories = prev
-        return prev
-      }
-      updatedCategories = [...prev, { name: trimmed, subCategories }]
-      return updatedCategories
-    })
+    const currentCats = categoriesRef.current
+    if (currentCats.some(c => c.name.trim().toLowerCase() === trimmed.toLowerCase())) {
+      return
+    }
+    const updatedCategories = [...currentCats, { name: trimmed, subCategories }]
+    categoriesRef.current = updatedCategories
+    setCategories(updatedCategories)
     await saveStoredCategories(updatedCategories)
     if (configured) {
       try {
@@ -1008,17 +1016,25 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
   const updateCategory = useCallback(async (oldName: string, newName: string, subCategories: string[]) => {
     const trimmed = newName.trim()
     if (!trimmed) return
-    let updatedCategories: DBCategory[] = []
-    setCategories(prev => {
-      updatedCategories = prev.map(c => c.name === oldName ? { ...c, name: trimmed, subCategories } : c)
-      return updatedCategories
-    })
-    if (oldName !== trimmed) {
-      let nextProducts: DBProduct[] = []
-      setProducts(prev => {
-        nextProducts = prev.map(p => p.category === oldName ? { ...p, category: trimmed } : p)
-        return nextProducts
+    const oldLower = oldName.trim().toLowerCase()
+    const updatedCategories = categoriesRef.current.map(c =>
+      c.name.trim().toLowerCase() === oldLower ? { ...c, name: trimmed, subCategories } : c
+    )
+    categoriesRef.current = updatedCategories
+    setCategories(updatedCategories)
+
+    let affectedProducts: DBProduct[] = []
+    if (oldLower !== trimmed.toLowerCase()) {
+      const nextProducts = productsRef.current.map(p => {
+        if ((p.category || '').trim().toLowerCase() === oldLower) {
+          const updated = { ...p, category: trimmed }
+          affectedProducts.push(updated)
+          return updated
+        }
+        return p
       })
+      productsRef.current = nextProducts
+      setProducts(nextProducts)
       await saveStoredProducts(nextProducts)
     }
     await saveStoredCategories(updatedCategories)
@@ -1026,34 +1042,41 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
       try {
         await deleteCategoryFromDB(oldName)
         await saveCategoriesToDB(updatedCategories)
+        if (affectedProducts.length > 0) {
+          await bulkCreateProductsInDB(affectedProducts)
+        }
       } catch (e) {}
     }
     logActivity(`Updated category "${oldName}" to "${trimmed}"`)
   }, [configured])
 
   const deleteCategory = useCallback(async (name: string) => {
-    let updatedCategories: DBCategory[] = []
-    setCategories(prev => {
-      updatedCategories = prev.filter(c => c.name.toLowerCase() !== name.toLowerCase())
-      return updatedCategories
-    })
+    const targetLower = name.trim().toLowerCase()
+    const updatedCategories = categoriesRef.current.filter(c => c.name.trim().toLowerCase() !== targetLower)
+    categoriesRef.current = updatedCategories
+    setCategories(updatedCategories)
     await saveStoredCategories(updatedCategories)
 
-    // Clear category from products so it does not phantom resurrect
-    setProducts(prev => {
-      const updated = prev.map(p => {
-        if ((p.category || '').toLowerCase() === name.toLowerCase()) {
-          return { ...p, category: '', subCategory: '', sub_category: '' }
-        }
-        return p
-      })
-      saveStoredProducts(updated)
-      return updated
+    // Clear category from products synchronously AND persist to Supabase so it never phantom-resurrects
+    const affectedProducts: DBProduct[] = []
+    const updatedProducts = productsRef.current.map(p => {
+      if ((p.category || '').trim().toLowerCase() === targetLower) {
+        const cleaned = { ...p, category: '', subCategory: '', sub_category: '' }
+        affectedProducts.push(cleaned)
+        return cleaned
+      }
+      return p
     })
+    productsRef.current = updatedProducts
+    setProducts(updatedProducts)
+    await saveStoredProducts(updatedProducts)
 
     if (configured) {
       try {
         await deleteCategoryFromDB(name)
+        if (affectedProducts.length > 0) {
+          await bulkCreateProductsInDB(affectedProducts)
+        }
       } catch (e) {}
     }
     logActivity(`Deleted category "${name}"`)
@@ -1063,23 +1086,22 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     const catTrim = categoryName.trim()
     const subTrim = subCategoryName.trim()
     if (!catTrim || !subTrim) return
-    let updatedCategories: DBCategory[] = []
-    setCategories(prev => {
-      const catIdx = prev.findIndex(c => c.name.toLowerCase() === catTrim.toLowerCase())
-      if (catIdx < 0) {
-        updatedCategories = [...prev, { name: catTrim, subCategories: [subTrim] }]
-      } else {
-        updatedCategories = prev.map((c, i) => {
-          if (i === catIdx) {
-            const subs = c.subCategories || []
-            if (subs.some(s => s.toLowerCase() === subTrim.toLowerCase())) return c
-            return { ...c, subCategories: [...subs, subTrim] }
-          }
-          return c
-        })
+    const currentCats = categoriesRef.current
+    const catIdx = currentCats.findIndex(c => c.name.trim().toLowerCase() === catTrim.toLowerCase())
+    let updatedCategories: DBCategory[]
+    if (catIdx < 0) {
+      updatedCategories = [...currentCats, { name: catTrim, subCategories: [subTrim] }]
+    } else {
+      const existingSubs = currentCats[catIdx].subCategories || []
+      if (existingSubs.some(s => s.trim().toLowerCase() === subTrim.toLowerCase())) {
+        return
       }
-      return updatedCategories
-    })
+      updatedCategories = currentCats.map((c, i) =>
+        i === catIdx ? { ...c, subCategories: [...existingSubs, subTrim] } : c
+      )
+    }
+    categoriesRef.current = updatedCategories
+    setCategories(updatedCategories)
     await saveStoredCategories(updatedCategories)
     if (configured) {
       try {
@@ -1090,48 +1112,54 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
   }, [configured])
 
   const deleteSubCategory = useCallback(async (categoryName: string, subCategoryName: string) => {
-    let updatedCategories: DBCategory[] = []
     const subLower = subCategoryName.trim().toLowerCase()
     const catLower = (categoryName || '').trim().toLowerCase()
 
-    setCategories(prev => {
-      updatedCategories = prev.map(c => {
-        if (!catLower || c.name.toLowerCase() === catLower) {
-          return {
-            ...c,
-            subCategories: (c.subCategories || []).filter(sc => sc.trim().toLowerCase() !== subLower)
-          }
+    const updatedCategories = categoriesRef.current.map(c => {
+      if (!catLower || c.name.trim().toLowerCase() === catLower) {
+        return {
+          ...c,
+          subCategories: (c.subCategories || []).filter(sc => sc.trim().toLowerCase() !== subLower)
         }
-        return c
-      })
-      return updatedCategories
+      }
+      return c
     })
+    categoriesRef.current = updatedCategories
+    setCategories(updatedCategories)
     await saveStoredCategories(updatedCategories)
 
-    // Clear subCategory from products holding this subcategory
-    setProducts(prev => {
-      const updated = prev.map(p => {
-        const pSub = (p.subCategory || p.sub_category || '').trim().toLowerCase()
-        const pCat = (p.category || '').trim().toLowerCase()
-        const matchCat = !catLower || pCat === catLower
-        if (matchCat && pSub === subLower) {
-          return { ...p, subCategory: '', sub_category: '' }
-        }
-        return p
-      })
-      saveStoredProducts(updated)
-      return updated
+    // Clear subCategory from products synchronously AND persist to Supabase so it never phantom-resurrects
+    const affectedProducts: DBProduct[] = []
+    const updatedProducts = productsRef.current.map(p => {
+      const pSub = (p.subCategory || p.sub_category || '').trim().toLowerCase()
+      const pCat = (p.category || '').trim().toLowerCase()
+      const matchCat = !catLower || pCat === catLower
+      if (matchCat && pSub === subLower) {
+        const cleaned = { ...p, subCategory: '', sub_category: '' }
+        affectedProducts.push(cleaned)
+        return cleaned
+      }
+      return p
     })
+    productsRef.current = updatedProducts
+    setProducts(updatedProducts)
+    await saveStoredProducts(updatedProducts)
 
     if (configured) {
       try {
-        await saveCategoriesToDB(updatedCategories)
+        if (updatedCategories.length > 0) {
+          await saveCategoriesToDB(updatedCategories)
+        }
+        if (affectedProducts.length > 0) {
+          await bulkCreateProductsInDB(affectedProducts)
+        }
       } catch (e) {}
     }
     logActivity(`Deleted subcategory "${subCategoryName}" from "${categoryName || 'all'}"`)
   }, [configured])
 
   const bulkSaveCategories = useCallback(async (cats: DBCategory[]) => {
+    categoriesRef.current = cats
     setCategories(cats)
     await saveStoredCategories(cats)
     if (configured) {
