@@ -386,6 +386,20 @@ export default function AdminPanel({
   const [isCreatingModalSubCat, setIsCreatingModalSubCat] = useState(false)
   const [modalNewSubCatInput, setModalNewSubCatInput] = useState('')
 
+  // Clone Product Modal State
+  const [cloneSourceProd, setCloneSourceProd] = useState<DBProduct | null>(null)
+  const [cloneTitle, setCloneTitle] = useState('')
+  const [clonePrice, setClonePrice] = useState<number>(0)
+  const [cloneMrp, setCloneMrp] = useState<number>(0)
+  const [cloneStock, setCloneStock] = useState<number>(100)
+  const [cloneBadge, setCloneBadge] = useState<string>('NEW')
+  const [cloneCategory, setCloneCategory] = useState('')
+  const [cloneSubCategory, setCloneSubCategory] = useState('')
+  const [isCreatingCloneCat, setIsCreatingCloneCat] = useState(false)
+  const [cloneNewCatInput, setCloneNewCatInput] = useState('')
+  const [isCreatingCloneSubCat, setIsCreatingCloneSubCat] = useState(false)
+  const [cloneNewSubCatInput, setCloneNewSubCatInput] = useState('')
+
   // Order Details & Actions
   const [selectedOrderDetails, setSelectedOrderDetails] = useState<DBOrder | null>(null)
   const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState<DBOrder | null>(null)
@@ -1241,6 +1255,148 @@ export default function AdminPanel({
     showToast(`✓ Saved "${finalProd.name}" (${currentSizes.length} sizes & ${masterVariants.length} colors)!`)
     setEditingProd(null)
     setIsNewProdModal(false)
+  }
+
+  // ─── Clone Product Helpers ─────────────────────────────────────────────────
+  const openCloneModal = (source: DBProduct) => {
+    setCloneSourceProd(source)
+    setCloneTitle(source.name || '')
+    setClonePrice(Number(source.price) || 0)
+    setCloneMrp(Number(source.mrp) || 0)
+    setCloneStock(source.stock ?? 100)
+    setCloneBadge(source.badge ?? 'NEW')
+    setCloneCategory(source.category || effectiveCategories[0]?.name || '')
+    setCloneSubCategory(source.subCategory || source.sub_category || '')
+    setIsCreatingCloneCat(false)
+    setCloneNewCatInput('')
+    setIsCreatingCloneSubCat(false)
+    setCloneNewSubCatInput('')
+  }
+
+  const buildClonedProductPayload = (newId: number): DBProduct | null => {
+    if (!cloneSourceProd) return null
+
+    const effectiveCat = isCreatingCloneCat && cloneNewCatInput.trim()
+      ? cloneNewCatInput.trim()
+      : (cloneCategory.trim() || effectiveCategories[0]?.name || 'Bottoms')
+
+    const effectiveSub = isCreatingCloneSubCat
+      ? cloneNewSubCatInput.trim()
+      : cloneSubCategory.trim()
+
+    const validImages = (Array.isArray(cloneSourceProd.images) && cloneSourceProd.images.length > 0
+      ? cloneSourceProd.images
+      : (isValidImg(cloneSourceProd.imgId) ? [cloneSourceProd.imgId] : [])
+    ).filter(isValidImg)
+    const primaryImg = (isValidImg(cloneSourceProd.imgId) ? cloneSourceProd.imgId : validImages[0]) || ''
+
+    const clonedSizes = [...getProductSizes(cloneSourceProd)]
+    const selfColor = getProductSelfColor(cloneSourceProd).toLowerCase()
+
+    let clonedVariants: ColorVariant[] = []
+    if (Array.isArray(cloneSourceProd.colorVariants) && cloneSourceProd.colorVariants.length > 0) {
+      clonedVariants = cloneSourceProd.colorVariants.map(v => {
+        const isSelf = (v.productId && Number(v.productId) === Number(cloneSourceProd.id)) ||
+          v.color.toLowerCase() === selfColor
+        return {
+          color: v.color,
+          label: v.label,
+          ...(isSelf ? { productId: newId } : {})
+        }
+      })
+    } else if (Array.isArray(cloneSourceProd.colors) && cloneSourceProd.colors.length > 0) {
+      clonedVariants = cloneSourceProd.colors.map(c => ({
+        color: c,
+        label: getColorName(c) || c,
+        ...(c.toLowerCase() === selfColor ? { productId: newId } : {})
+      }))
+    }
+
+    const clonedColors = clonedVariants.length > 0
+      ? clonedVariants.map(v => v.color)
+      : [...(cloneSourceProd.colors || [])]
+
+    return {
+      id: newId,
+      name: cloneTitle.trim() || cloneSourceProd.name,
+      price: Number(clonePrice) || 0,
+      mrp: Number(cloneMrp) || Number(clonePrice) || 0,
+      rating: cloneSourceProd.rating ?? 4.8,
+      reviews: cloneSourceProd.reviews ?? 0,
+      badge: cloneBadge,
+      imgId: primaryImg,
+      images: validImages.length > 0 ? validImages : (primaryImg ? [primaryImg] : []),
+      colors: clonedColors,
+      colorVariants: clonedVariants,
+      sizes: clonedSizes,
+      category: effectiveCat,
+      subCategory: effectiveSub,
+      sub_category: effectiveSub,
+      description: cloneSourceProd.description || '',
+      stock: Number(cloneStock) >= 0 ? Number(cloneStock) : 100
+    }
+  }
+
+  const registerCloneTaxonomy = (cat: string, sub: string) => {
+    if (onAddCategory && cat) {
+      onAddCategory(cat, sub ? [sub] : [])
+    }
+    if (onAddSubCategory && cat && sub) {
+      onAddSubCategory(cat, sub)
+    }
+  }
+
+  const handleConfirmCloneNow = () => {
+    if (!cloneSourceProd) return
+    if (!cloneTitle.trim()) {
+      showToast('⚠️ Product title is required for cloning')
+      return
+    }
+    if (isCreatingCloneCat && !cloneNewCatInput.trim()) {
+      showToast('⚠️ Please enter a new category name or select an existing one')
+      return
+    }
+
+    let clonedId = Date.now()
+    while (products.some(p => Number(p.id) === clonedId)) clonedId++
+
+    const clonedProd = buildClonedProductPayload(clonedId)
+    if (!clonedProd) return
+
+    registerCloneTaxonomy(clonedProd.category, clonedProd.subCategory || '')
+    onSaveProduct(clonedProd)
+
+    if (soundEnabled) playNotificationSound('success')
+    showToast(
+      `📋 Cloned "${clonedProd.name}" (${clonedProd.images?.length || 0} photos, ₹${clonedProd.price}, Stock: ${clonedProd.stock}) → ${clonedProd.category}${clonedProd.subCategory ? ` / ${clonedProd.subCategory}` : ''}!`
+    )
+    setCloneSourceProd(null)
+    setEditingProd(null)
+    setIsNewProdModal(false)
+  }
+
+  const handleCloneIntoFullEditor = () => {
+    if (!cloneSourceProd) return
+    if (isCreatingCloneCat && !cloneNewCatInput.trim()) {
+      showToast('⚠️ Please enter a new category name or select an existing one')
+      return
+    }
+
+    let clonedId = Date.now()
+    while (products.some(p => Number(p.id) === clonedId)) clonedId++
+
+    const clonedProd = buildClonedProductPayload(clonedId)
+    if (!clonedProd) return
+
+    registerCloneTaxonomy(clonedProd.category, clonedProd.subCategory || '')
+    setCloneSourceProd(null)
+    setEditingProd(clonedProd)
+    setIsNewProdModal(true)
+    setIsCreatingModalCat(false)
+    setModalNewCatInput('')
+    setIsCreatingModalSubCat(false)
+    setModalNewSubCatInput('')
+    showToast(`📋 Cloned draft opened in editor — click "Save Changes Live" to publish!`)
   }
 
   // ─── BlitzShipz Booking Handler ─────────────────────────────────────────────
@@ -2105,6 +2261,13 @@ export default function AdminPanel({
                                     <span>📷</span> Photo
                                   </button>
                                   <button
+                                    onClick={() => openCloneModal(p)}
+                                    className="p-1.5 text-blue-600 hover:text-blue-800 rounded hover:bg-blue-50 font-bold text-xs cursor-pointer"
+                                    title="Clone Product to another Category / Subcategory"
+                                  >
+                                    📋 Clone
+                                  </button>
+                                  <button
                                     onClick={() => {
                                       setEditingProd(p)
                                       setIsNewProdModal(false)
@@ -2200,15 +2363,24 @@ export default function AdminPanel({
                         </div>
                       </div>
 
-                      <button
-                        onClick={() => {
-                          setEditingProd(p)
-                          setIsNewProdModal(false)
-                        }}
-                        className="mt-2 w-full text-center bg-zinc-100 hover:bg-black hover:text-white py-1 rounded text-[11px] font-bold transition-colors"
-                      >
-                        Edit SKU
-                      </button>
+                      <div className="mt-2 flex items-center gap-1.5">
+                        <button
+                          onClick={() => {
+                            setEditingProd(p)
+                            setIsNewProdModal(false)
+                          }}
+                          className="flex-1 text-center bg-zinc-100 hover:bg-black hover:text-white py-1 rounded text-[11px] font-bold transition-colors"
+                        >
+                          Edit SKU
+                        </button>
+                        <button
+                          onClick={() => openCloneModal(p)}
+                          className="px-2 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white py-1 rounded text-[11px] font-bold transition-colors cursor-pointer"
+                          title="Clone Product to another Category / Subcategory"
+                        >
+                          📋 Clone
+                        </button>
+                      </div>
                     </div>
                   )
                 })}
@@ -2869,7 +3041,20 @@ export default function AdminPanel({
                 </h3>
                 <p className="text-xs text-zinc-400">All changes sync live to Supabase DB & User Storefront</p>
               </div>
-              <button onClick={() => setEditingProd(null)} className="w-8 h-8 rounded-full hover:bg-zinc-100 text-zinc-500 hover:text-black font-bold flex items-center justify-center cursor-pointer">✕</button>
+              <div className="flex items-center gap-2">
+                {!isNewProdModal && (
+                  <button
+                    type="button"
+                    onClick={() => openCloneModal(editingProd)}
+                    className="px-3 py-1.5 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 hover:border-blue-600 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer"
+                    title="Clone all images, name, price, colors, sizes & stock to another or new Category / Subcategory"
+                  >
+                    <span>📋</span>
+                    <span>Clone Product</span>
+                  </button>
+                )}
+                <button onClick={() => setEditingProd(null)} className="w-8 h-8 rounded-full hover:bg-zinc-100 text-zinc-500 hover:text-black font-bold flex items-center justify-center cursor-pointer">✕</button>
+              </div>
             </div>
 
             <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4">
@@ -3850,23 +4035,297 @@ export default function AdminPanel({
             </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 px-5 sm:px-6 py-3.5 border-t border-zinc-100 shrink-0 bg-white">
-              <button
-                onClick={() => setEditingProd(null)}
-                className="px-4 py-2 border border-zinc-300 rounded-xl text-xs font-bold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSaveProductForm}
-                className="px-5 py-2 bg-black hover:bg-zinc-800 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer"
-              >
-                Save Changes Live
-              </button>
+            <div className="flex items-center justify-between gap-2 px-5 sm:px-6 py-3.5 border-t border-zinc-100 shrink-0 bg-white">
+              <div>
+                {!isNewProdModal && (
+                  <button
+                    type="button"
+                    onClick={() => openCloneModal(editingProd)}
+                    className="px-3.5 py-2 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 hover:border-blue-600 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>📋</span>
+                    <span>Clone to Category</span>
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setEditingProd(null)}
+                  className="px-4 py-2 border border-zinc-300 rounded-xl text-xs font-bold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSaveProductForm}
+                  className="px-5 py-2 bg-black hover:bg-zinc-800 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer"
+                >
+                  Save Changes Live
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 1B: CLONE PRODUCT TO EXISTING OR NEW CATEGORY / SUBCATEGORY */}
+      {/* ========================================================================= */}
+      {cloneSourceProd && (() => {
+        const previewImgs = (Array.isArray(cloneSourceProd.images) && cloneSourceProd.images.length > 0
+          ? cloneSourceProd.images
+          : (isValidImg(cloneSourceProd.imgId) ? [cloneSourceProd.imgId] : [])
+        ).filter(isValidImg)
+        const previewCover = (isValidImg(cloneSourceProd.imgId) ? cloneSourceProd.imgId : previewImgs[0]) || ''
+        const previewSizes = getProductSizes(cloneSourceProd)
+        const previewColors = Array.isArray(cloneSourceProd.colorVariants) && cloneSourceProd.colorVariants.length > 0
+          ? cloneSourceProd.colorVariants
+          : (cloneSourceProd.colors || []).map(c => ({ color: c, label: getColorName(c) || c }))
+        const selectedCatObj = effectiveCategories.find(c => c.name.toLowerCase() === cloneCategory.toLowerCase())
+
+        return (
+          <div className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+            <div className="bg-white rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-zinc-200 animate-in zoom-in-95 overflow-hidden">
+              <div className="flex items-center justify-between border-b border-zinc-100 px-5 sm:px-6 pt-5 pb-3 shrink-0 bg-white">
+                <div>
+                  <h3 className="font-extrabold text-base text-zinc-900">📋 Clone Product to Category / Subcategory</h3>
+                  <p className="text-xs text-zinc-500">All images, name, price, stock, colors, sizes & description clone in 1 click</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCloneSourceProd(null)}
+                  className="w-8 h-8 rounded-full hover:bg-zinc-100 text-zinc-500 hover:text-black font-bold flex items-center justify-center cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
+                {/* Cloned Asset Summary Card */}
+                <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 flex items-start gap-3">
+                  <div className="w-16 h-20 rounded-lg bg-zinc-200 overflow-hidden shrink-0 relative border border-zinc-300">
+                    {previewCover ? (
+                      <img src={imgUrl(previewCover, 120, 160)} alt={cloneSourceProd.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-[10px] font-bold text-zinc-500">No Img</div>
+                    )}
+                    <span className="absolute bottom-1 right-1 bg-black/80 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
+                      {previewImgs.length} img{previewImgs.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1.5 text-xs">
+                    <div className="font-bold text-zinc-900 truncate">Source: {cloneSourceProd.name}</div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        ✓ {previewImgs.length} Image{previewImgs.length === 1 ? '' : 's'}
+                      </span>
+                      <span className="bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        ✓ {previewSizes.length} Sizes ({previewSizes.join(', ')})
+                      </span>
+                      <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        ✓ {previewColors.length} Color{previewColors.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    {previewColors.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        {previewColors.map((cv, idx) => (
+                          <span key={idx} className="inline-flex items-center gap-1 bg-white border border-zinc-200 px-1.5 py-0.5 rounded text-[10px] font-medium text-zinc-700">
+                            <span className="w-2.5 h-2.5 rounded-full border border-zinc-300" style={{ backgroundColor: cv.color }} />
+                            <span>{cv.label || cv.color}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Target Category & Subcategory Selection (Existing OR Brand New) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-blue-50/50 border border-blue-200/80 rounded-xl p-3.5">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-bold text-zinc-800">Target Category <span className="text-red-500">*</span></label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCreatingCloneCat(!isCreatingCloneCat)
+                          setCloneNewCatInput('')
+                          if (!isCreatingCloneCat) {
+                            setIsCreatingCloneSubCat(true)
+                            setCloneNewSubCatInput('')
+                          }
+                        }}
+                        className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                      >
+                        {isCreatingCloneCat ? '← Select Existing' : '+ New Category'}
+                      </button>
+                    </div>
+                    {isCreatingCloneCat ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={cloneNewCatInput}
+                        onChange={e => setCloneNewCatInput(e.target.value)}
+                        placeholder="New Category name..."
+                        className="w-full text-xs border-2 border-blue-500 rounded-lg px-3 py-2 font-medium bg-white focus:outline-none"
+                      />
+                    ) : (
+                      <select
+                        value={cloneCategory}
+                        onChange={e => {
+                          const chosen = e.target.value
+                          if (chosen === '__NEW__') {
+                            setIsCreatingCloneCat(true)
+                            setCloneNewCatInput('')
+                            setIsCreatingCloneSubCat(true)
+                            setCloneNewSubCatInput('')
+                            return
+                          }
+                          setCloneCategory(chosen)
+                          const matched = effectiveCategories.find(c => c.name.toLowerCase() === chosen.toLowerCase())
+                          setCloneSubCategory(matched?.subCategories[0] || '')
+                          setIsCreatingCloneSubCat(false)
+                        }}
+                        className="w-full text-xs border border-zinc-300 rounded-lg px-3 py-2 font-medium bg-white focus:border-black"
+                      >
+                        {effectiveCategories.map(c => (
+                          <option key={c.name} value={c.name}>{c.name}</option>
+                        ))}
+                        {cloneCategory && !effectiveCategories.some(c => c.name === cloneCategory) && (
+                          <option value={cloneCategory}>{cloneCategory}</option>
+                        )}
+                        <option value="__NEW__" className="font-bold text-blue-600">➕ + Create New Category...</option>
+                      </select>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-bold text-zinc-800">Target Subcategory</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCreatingCloneSubCat(!isCreatingCloneSubCat)
+                          setCloneNewSubCatInput('')
+                        }}
+                        className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                      >
+                        {isCreatingCloneSubCat ? '← Select Existing' : '+ New Subcategory'}
+                      </button>
+                    </div>
+                    {isCreatingCloneSubCat ? (
+                      <input
+                        type="text"
+                        value={cloneNewSubCatInput}
+                        onChange={e => setCloneNewSubCatInput(e.target.value)}
+                        placeholder="New Subcategory (optional)..."
+                        className="w-full text-xs border-2 border-blue-500 rounded-lg px-3 py-2 font-medium bg-white focus:outline-none"
+                      />
+                    ) : (
+                      <select
+                        value={cloneSubCategory}
+                        onChange={e => {
+                          if (e.target.value === '__NEW_SUB__') {
+                            setIsCreatingCloneSubCat(true)
+                            setCloneNewSubCatInput('')
+                            return
+                          }
+                          setCloneSubCategory(e.target.value)
+                        }}
+                        className="w-full text-xs border border-zinc-300 rounded-lg px-3 py-2 font-medium bg-white focus:border-black"
+                      >
+                        <option value="">-- No Subcategory --</option>
+                        {(selectedCatObj?.subCategories || []).map(sc => (
+                          <option key={sc} value={sc}>{sc}</option>
+                        ))}
+                        {cloneSubCategory && !(selectedCatObj?.subCategories || []).includes(cloneSubCategory) && (
+                          <option value={cloneSubCategory}>{cloneSubCategory}</option>
+                        )}
+                        <option value="__NEW_SUB__" className="font-bold text-blue-600">➕ + Create New Subcategory...</option>
+                      </select>
+                    )}
+                  </div>
+                </div>
+
+                {/* Editable Cloned Fields */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-bold text-zinc-700 block mb-1">Cloned Product Title</label>
+                    <input
+                      type="text"
+                      value={cloneTitle}
+                      onChange={e => setCloneTitle(e.target.value)}
+                      className="w-full text-xs border border-zinc-300 rounded-lg px-3 py-2 font-medium focus:border-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-zinc-700 block mb-1">Selling Price (₹)</label>
+                    <input
+                      type="number"
+                      value={clonePrice}
+                      onChange={e => setClonePrice(Number(e.target.value))}
+                      className="w-full text-xs border border-zinc-300 rounded-lg px-3 py-2 font-bold font-mono focus:border-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-zinc-700 block mb-1">MRP Price (₹)</label>
+                    <input
+                      type="number"
+                      value={cloneMrp}
+                      onChange={e => setCloneMrp(Number(e.target.value))}
+                      className="w-full text-xs border border-zinc-300 rounded-lg px-3 py-2 font-mono focus:border-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-zinc-700 block mb-1">Stock Quantity</label>
+                    <input
+                      type="number"
+                      value={cloneStock}
+                      onChange={e => setCloneStock(Number(e.target.value))}
+                      className="w-full text-xs border border-zinc-300 rounded-lg px-3 py-2 font-mono focus:border-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-zinc-700 block mb-1">Badge</label>
+                    <input
+                      type="text"
+                      value={cloneBadge}
+                      onChange={e => setCloneBadge(e.target.value)}
+                      placeholder="NEW / BESTSELLER"
+                      className="w-full text-xs border border-zinc-300 rounded-lg px-3 py-2 font-bold uppercase focus:border-black"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 px-5 sm:px-6 py-3.5 border-t border-zinc-100 shrink-0 bg-white">
+                <button
+                  type="button"
+                  onClick={() => setCloneSourceProd(null)}
+                  className="px-4 py-2 border border-zinc-300 rounded-xl text-xs font-bold text-zinc-600 hover:bg-zinc-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCloneIntoFullEditor}
+                    className="px-3.5 py-2 border border-zinc-300 bg-zinc-50 hover:bg-zinc-100 text-zinc-800 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                    title="Open cloned SKU in full editor if you want to edit photos/colors/sizes before saving"
+                  >
+                    ✏️ Clone &amp; Edit Full Details
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmCloneNow}
+                    className="px-5 py-2 bg-black hover:bg-zinc-800 text-white rounded-xl text-xs font-bold shadow-md transition-colors cursor-pointer"
+                  >
+                    📋 Clone &amp; Publish Live
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* ========================================================================= */}
       {/* MODAL 2: BULK MOVE CATEGORY & SUBCATEGORY MODAL */}
@@ -4409,7 +4868,13 @@ export default function AdminPanel({
       {/* MODAL 11: SQL SCHEMA MODAL */}
       {/* ========================================================================= */}
       {showSqlModal && (() => {
-        const sqlScript = `-- Products Table & Optional Columns
+        const sqlScript = `-- Required Table & Schema Grants for Anon / Frontend Access
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_role;
+
+-- Products Table & Optional Columns
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS images TEXT[] DEFAULT '{}';
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS sizes TEXT[] DEFAULT '{}';
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS color_variants JSONB DEFAULT '[]';
