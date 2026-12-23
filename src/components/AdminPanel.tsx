@@ -14,11 +14,14 @@ import TrackingModal from './TrackingModal'
 import { COLOR_PALETTE_PRESETS, getColorName, getProductSelfColor, ColorVariant } from '../services/colorService'
 import { getProductSizes } from '../services/catalogData'
 
-const STANDARD_SIZE_PRESETS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL', '5XL', 'FREE SIZE']
+const STANDARD_SIZE_PRESETS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL', '5XL', '6XL', 'FREE SIZE']
 const SIZE_PACK_PRESETS = [
+  { label: 'S – XL', sizes: ['S', 'M', 'L', 'XL'] },
   { label: 'S – XXL', sizes: ['S', 'M', 'L', 'XL', 'XXL'] },
+  { label: 'M – XXL', sizes: ['M', 'L', 'XL', 'XXL'] },
   { label: 'XS – XXL', sizes: ['XS', 'S', 'M', 'L', 'XL', 'XXL'] },
-  { label: 'S – 4XL', sizes: ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'] }
+  { label: 'S – 4XL', sizes: ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'] },
+  { label: '4XL – 6XL', sizes: ['4XL', '5XL', '6XL'] }
 ]
 
 // ─── Sound Notification Synthesizer (Native Web Audio API) ───────────────────

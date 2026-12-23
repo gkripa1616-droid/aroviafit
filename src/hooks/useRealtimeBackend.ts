@@ -216,33 +216,44 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
       let resolvedAuthoritativeProds: DBProduct[] = []
 
       if (dbProds !== null && isMounted) {
-        hasLoadedFromSupabaseRef.current = true
-        setSyncError(null)
-        logActivity(`Loaded ${dbProds.length} product(s) from Supabase DB`)
-        const localMap = new Map<number, DBProduct>()
-        ;(localStoredProds || []).forEach(lp => localMap.set(Number(lp.id), lp))
+        if (dbProds.length === 0 && localStoredProds && localStoredProds.length > 0) {
+          // Guard against wiping unsynced local browser products when Supabase is newly initialized/empty
+          resolvedAuthoritativeProds = localStoredProds.map(sanitizeProduct)
+          productsRef.current = resolvedAuthoritativeProds
+          setProducts(resolvedAuthoritativeProds)
+          const guardMsg = `Supabase DB returned 0 products while this browser has ${localStoredProds.length} local product(s). Local products preserved — click "Push to DB" to upload them.`
+          setSyncError(guardMsg)
+          logActivity(`⚠️ ${guardMsg}`)
+        } else {
+          hasLoadedFromSupabaseRef.current = true
+          setSyncError(null)
+          logActivity(`Loaded ${dbProds.length} product(s) from Supabase DB`)
+          const localMap = new Map<number, DBProduct>()
+          ;(localStoredProds || []).forEach(lp => localMap.set(Number(lp.id), lp))
 
-        // Supabase dbProds is the STRICT single source of truth — never add deleted or hardcoded LIVE_PRODUCTS back!
-        resolvedAuthoritativeProds = dbProds.map(dbP => {
-          const localMatch = localMap.get(Number(dbP.id))
-          const dbColorSet = new Set((dbP.colors || []).map(c => c.toLowerCase().trim()))
-          const safeLocalVariants =
-            localMatch?.colorVariants && localMatch.colorVariants.length > 0
-              ? localMatch.colorVariants.filter(v => v.color && dbColorSet.has(v.color.toLowerCase().trim()))
-              : undefined
-          const enriched: DBProduct = {
-            ...dbP,
-            sizes: dbP.sizes && dbP.sizes.length > 0 ? dbP.sizes : localMatch?.sizes,
-            colorVariants:
-              dbP.colorVariants && dbP.colorVariants.length > 0
-                ? dbP.colorVariants
-                : (safeLocalVariants && safeLocalVariants.length > 0 ? safeLocalVariants : undefined)
-          }
-          return sanitizeProduct(enriched)
-        })
+          // Supabase dbProds is the STRICT single source of truth — never add deleted or hardcoded LIVE_PRODUCTS back!
+          resolvedAuthoritativeProds = dbProds.map(dbP => {
+            const localMatch = localMap.get(Number(dbP.id))
+            const dbColorSet = new Set((dbP.colors || []).map(c => c.toLowerCase().trim()))
+            const safeLocalVariants =
+              localMatch?.colorVariants && localMatch.colorVariants.length > 0
+                ? localMatch.colorVariants.filter(v => v.color && dbColorSet.has(v.color.toLowerCase().trim()))
+                : undefined
+            const enriched: DBProduct = {
+              ...dbP,
+              sizes: dbP.sizes && dbP.sizes.length > 0 ? dbP.sizes : localMatch?.sizes,
+              colorVariants:
+                dbP.colorVariants && dbP.colorVariants.length > 0
+                  ? dbP.colorVariants
+                  : (safeLocalVariants && safeLocalVariants.length > 0 ? safeLocalVariants : undefined)
+            }
+            return sanitizeProduct(enriched)
+          })
 
-        setProducts(resolvedAuthoritativeProds)
-        saveStoredProducts(resolvedAuthoritativeProds)
+          productsRef.current = resolvedAuthoritativeProds
+          setProducts(resolvedAuthoritativeProds)
+          saveStoredProducts(resolvedAuthoritativeProds)
+        }
       } else if (dbProds === null && isMounted) {
         const errMsg = getLastSupabaseError() || 'Supabase fetch returned error'
         setSyncError(errMsg)
@@ -504,6 +515,9 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
           fetchCategoriesFromDB()
         ])
         if (dbProds !== null) {
+          if (dbProds.length === 0 && !hasLoadedFromSupabaseRef.current && productsRef.current.length > 0) {
+            return
+          }
           hasLoadedFromSupabaseRef.current = true
           setSyncError(null)
           const localProds = await getStoredProducts()

@@ -19,27 +19,73 @@ export function getProductSizes(p?: {
   const sub = (p.subCategory || p.sub_category || '').toUpperCase()
   const name = (p.name || '').toUpperCase()
 
-  // 2. CROP TOP ZIPPER BRA WITH YOGA PANTS -> S to 4XL
+  // 2. ZIPPER CROP TOP + SIZE (4XL - 6XL)
   if (
-    cat.includes('ZIPPER') ||
+    cat.includes('+ SIZE') ||
+    sub.includes('+ SIZE') ||
+    name.includes('+ SIZE') ||
+    cat.includes('4XL - 6XL') ||
+    sub.includes('4XL - 6XL')
+  ) {
+    return ['4XL', '5XL', '6XL']
+  }
+
+  // 3. Standalone ZIPPER CROP TOP -> S, M, L, XL
+  if (
+    (cat.includes('ZIPPER CROP TOP') || sub.includes('ZIPPER CROP TOP') || name.includes('ZIPPER CROP TOP')) &&
+    !cat.includes('YOGA PANTS') &&
+    !sub.includes('YOGA PANTS') &&
+    !cat.includes('BRA')
+  ) {
+    return ['S', 'M', 'L', 'XL']
+  }
+
+  // 4. JUMP SUITS / GREEN FOREST COLLECTION / SNOWHITE COLLECTION -> S to XL
+  if (
+    cat.includes('JUMP SUIT') ||
+    sub.includes('JUMP SUIT') ||
+    name.includes('JUMP SUIT') ||
+    cat.includes('GREEN FOREST') ||
+    cat.includes('SNOWHITE') ||
+    sub.includes('GREEN FOREST') ||
+    sub.includes('SNOWHITE') ||
+    sub.includes('TEAL BLUE') ||
+    sub.includes('MINT GREEN')
+  ) {
+    return ['S', 'M', 'L', 'XL']
+  }
+
+  // 5. CROP TOP ZIPPER BRA WITH YOGA PANTS -> S to 4XL
+  if (
     cat.includes('YOGA PANTS') ||
     sub.includes('YOGA PANTS') ||
     sub.includes('ZIPPER BRA') ||
-    name.includes('ZIPPER')
+    ((cat.includes('ZIPPER') || name.includes('ZIPPER')) && !cat.includes('JACKET') && !sub.includes('JACKET') && !name.includes('JACKET'))
   ) {
     return ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL']
   }
 
-  // 3. NS SHORTS -> XS to XXL
+  // 6. NS SHORTS -> XS to XXL
   if (
     sub.includes('NS SHORTS') ||
     name.includes('NS SHORTS') ||
-    cat.includes('NS SHORTS')
+    cat.includes('NS SHORTS') ||
+    cat === 'SHORTS'
   ) {
     return ['XS', 'S', 'M', 'L', 'XL', 'XXL']
   }
 
-  // 4. Default for all other items: S to XXL
+  // 7. Standalone FLARE PANTS / FLARE PANTRS -> M to XXL
+  if (
+    (cat.includes('FLARE PANT') || cat.includes('FLAIR PANT') || cat.includes('FLARE PANTR')) &&
+    !cat.includes('RIB PRIME') &&
+    !cat.includes('CROP') &&
+    !sub.includes('CROP')
+  ) {
+    return ['M', 'L', 'XL', 'XXL']
+  }
+
+  // 8. Default (Rib Prime Collection, Sports Bra with Gym Shorts, Tensil Jacket, T-Shirts): S to XXL
   return ['S', 'M', 'L', 'XL', 'XXL']
 }
 
