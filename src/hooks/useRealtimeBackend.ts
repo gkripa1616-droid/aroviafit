@@ -711,15 +711,18 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
       }
     })
 
-    // Decrement local product stock
-    setProducts(prev => prev.map(p => {
-      const purchased = items.find((i: any) => (i.productId || i.product?.id) === p.id)
+    // Decrement local product stock synchronously & persist
+    const decrementedProducts = productsRef.current.map(p => {
+      const purchased = items.find((i: any) => Number(i.productId || i.product?.id) === Number(p.id))
       if (purchased) {
         const qty = purchased.qty || 1
         return { ...p, stock: Math.max(0, (p.stock ?? 100) - qty) }
       }
       return p
-    }))
+    })
+    productsRef.current = decrementedProducts
+    setProducts(decrementedProducts)
+    saveStoredProducts(decrementedProducts)
 
     if (configured) {
       clearCartFromDB()
@@ -1212,11 +1215,19 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
 
   const updateProductStock = useCallback(async (productId: number, stock: number) => {
     const validStock = Math.max(0, stock)
-    setProducts(prev => prev.map(p => Number(p.id) === Number(productId) ? { ...p, stock: validStock } : p))
+    const updatedProducts = productsRef.current.map(p =>
+      Number(p.id) === Number(productId) ? { ...p, stock: validStock } : p
+    )
+    productsRef.current = updatedProducts
+    setProducts(updatedProducts)
+    await saveStoredProducts(updatedProducts)
     if (configured) {
       await updateProductStockInDB(productId, validStock)
     }
-    logActivity(`Stock for SKU #${productId} adjusted to ${validStock} units`)
+    logActivity(validStock <= 0
+      ? `🔒 Marked SKU #${productId} as OUT OF STOCK`
+      : `Stock for SKU #${productId} adjusted to ${validStock} units`
+    )
   }, [configured])
 
   const bulkAdjustStock = useCallback(async (amount: number) => {

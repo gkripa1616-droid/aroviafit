@@ -631,17 +631,19 @@ export async function syncCartItemToDB(productId: number, size: string, color: s
   const sessionId = getOrCreateSessionId()
   try {
     if (qty <= 0) {
+      const matchQuery: Record<string, any> = { session_id: sessionId, product_id: productId, size }
+      if (color) matchQuery.color = color
       await supabase.from('cart_items')
         .delete()
-        .match({ session_id: sessionId, product_id: productId, size, color })
+        .match(matchQuery)
     } else {
       const { data: existing } = await supabase.from('cart_items')
         .select('id')
-        .match({ session_id: sessionId, product_id: productId, size, color })
+        .match({ session_id: sessionId, product_id: productId, size })
 
       if (existing && existing.length > 0) {
         await supabase.from('cart_items')
-          .update({ qty, updated_at: new Date().toISOString() })
+          .update({ qty, color, updated_at: new Date().toISOString() })
           .eq('id', existing[0].id)
       } else {
         await supabase.from('cart_items')

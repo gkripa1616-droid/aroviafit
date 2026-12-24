@@ -85,10 +85,15 @@ export function getProductSelfColor(p: {
 }): string {
   if (!p) return '#111111'
 
+  // 1. Direct match: variant with productId matching p.id is authoritative
+  if (Array.isArray(p.colorVariants) && p.colorVariants.length > 0) {
+    const selfVariant = p.colorVariants.find(v => v.productId && Number(v.productId) === Number(p.id))
+    if (selfVariant && selfVariant.color) return selfVariant.color
+  }
+
   const nameLower = (p.name || '').toLowerCase()
 
-  // 1. Name-based match ALWAYS takes precedence because the product title
-  // is the ground truth of what color this SKU is (e.g. "Crop Top - Butter Yellow")
+  // 2. Name-based match in colorVariants
   if (Array.isArray(p.colorVariants) && p.colorVariants.length > 0) {
     const matched = p.colorVariants.find(v => {
       const label = (v.label || getColorName(v.color) || '').toLowerCase().trim()
@@ -97,19 +102,13 @@ export function getProductSelfColor(p: {
     if (matched && matched.color) return matched.color
   }
 
-  // 2. Match from colors array against product name
+  // 3. Match from colors array against product name
   if (Array.isArray(p.colors) && p.colors.length > 0) {
     const matched = p.colors.find(c => {
       const label = (getColorName(c) || '').toLowerCase().trim()
       return label && label.length > 2 && nameLower.includes(label)
     })
     if (matched) return matched
-  }
-
-  // 3. Direct match: variant with productId matching p.id
-  if (Array.isArray(p.colorVariants) && p.colorVariants.length > 0) {
-    const selfVariant = p.colorVariants.find(v => v.productId && Number(v.productId) === Number(p.id))
-    if (selfVariant && selfVariant.color) return selfVariant.color
   }
 
   // 4. Fallback to first colorVariant or first color
@@ -179,7 +178,13 @@ export function syncProductColorClusters<T extends {
       const p = prodById.get(prodId)
       if (!p) return
       const selfColor = getProductSelfColor(p)
-      const selfLabel = getColorName(selfColor) || p.name || 'Color'
+      const existingSelfVar = p.colorVariants?.find(v => v.productId && Number(v.productId) === Number(prodId))
+      const resolvedName = getColorName(selfColor)
+      const selfLabel =
+        (existingSelfVar?.label && !existingSelfVar.label.startsWith('#') ? existingSelfVar.label : '') ||
+        (resolvedName && !resolvedName.startsWith('#') ? resolvedName : '') ||
+        p.name ||
+        'Color'
       variantMap.set(selfColor.toLowerCase(), {
         color: selfColor,
         label: selfLabel,

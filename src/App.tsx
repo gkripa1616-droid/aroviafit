@@ -94,6 +94,45 @@ function Stars({ rating, sm }: { rating: number; sm?: boolean }) {
   )
 }
 
+// ─── Out of Stock Seal Lock Overlay ──────────────────────────────────────────
+function OutOfStockSeal({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className="absolute inset-0 z-10 bg-zinc-950/45 backdrop-blur-[1.5px] flex flex-col items-center justify-center p-3 select-none pointer-events-none">
+      <div
+        className={`flex flex-col items-center justify-center rounded-2xl border-2 border-white/80 bg-zinc-950/90 text-white shadow-2xl ${
+          compact ? 'px-3.5 py-2.5 gap-1' : 'px-6 py-4 gap-2'
+        }`}
+      >
+        <div
+          className={`rounded-full border border-white/30 bg-white/10 flex items-center justify-center ${
+            compact ? 'w-8 h-8' : 'w-11 h-11'
+          }`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={compact ? 'w-4 h-4 text-white' : 'w-5 h-5 text-white'}
+          >
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+        </div>
+        <span
+          className={`font-black uppercase tracking-[0.2em] text-white ${
+            compact ? 'text-[10px]' : 'text-xs'
+          }`}
+        >
+          OUT OF STOCK
+        </span>
+      </div>
+    </div>
+  )
+}
+
 // ─── ProductCard ──────────────────────────────────────────────────────────────
 function ProductCard({
   p,
@@ -112,11 +151,17 @@ function ProductCard({
 }) {
   const [localWishlist, setLocalWishlist] = useState(false)
   const wish = isWishlisted !== undefined ? isWishlisted : localWishlist
+  const isOutOfStock = (p.stock ?? 100) <= 0
 
   return (
     <div className="group flex flex-col justify-between">
       <div>
-        <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-zinc-100 cursor-pointer shadow-xs group-hover:shadow-xl transition-all duration-500 border border-zinc-200/50" onClick={() => onView(p)}>
+        <div
+          className={`relative aspect-[3/4] overflow-hidden rounded-2xl bg-zinc-100 cursor-pointer shadow-xs transition-all duration-500 border border-zinc-200/50 ${
+            isOutOfStock ? 'opacity-90' : 'group-hover:shadow-xl'
+          }`}
+          onClick={() => onView(p)}
+        >
           {(() => {
             const displayImg = isValidImg(p.imgId) ? p.imgId : (p.images?.find(isValidImg) || '')
             if (displayImg) {
@@ -124,7 +169,9 @@ function ProductCard({
                 <img
                   src={img(displayImg)}
                   alt={p.name}
-                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
+                  className={`w-full h-full object-cover transition-transform duration-700 ease-out ${
+                    isOutOfStock ? 'grayscale opacity-75' : 'group-hover:scale-[1.06]'
+                  }`}
                   onError={(e) => {
                     e.currentTarget.style.display = 'none'
                   }}
@@ -138,7 +185,7 @@ function ProductCard({
               </div>
             )
           })()}
-          <Badge text={p.badge} />
+          {isOutOfStock ? <OutOfStockSeal compact /> : <Badge text={p.badge} />}
           <button
             onClick={e => {
               e.stopPropagation()
@@ -148,7 +195,7 @@ function ProductCard({
                 setLocalWishlist(v => !v)
               }
             }}
-            className="absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center bg-white/80 backdrop-blur-md transition-all hover:scale-110 hover:bg-white shadow-sm z-10 border border-white/60"
+            className="absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center bg-white/80 backdrop-blur-md transition-all hover:scale-110 hover:bg-white shadow-sm z-20 border border-white/60"
             aria-label="Wishlist"
           >
             <span className={`text-base leading-none transition-colors ${wish ? 'text-red-500' : 'text-zinc-400 hover:text-zinc-700'}`}>
@@ -156,22 +203,36 @@ function ProductCard({
             </span>
           </button>
           {/* Floating Hover Action Drawer */}
-          <div className="absolute inset-x-3 bottom-3 translate-y-3 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 flex gap-2 z-10">
-            <button
-              onClick={e => { e.stopPropagation(); onAdd(p) }}
-              className="flex-1 bg-black/90 backdrop-blur-md text-white text-[10px] font-bold tracking-[0.15em] py-3 rounded-xl hover:bg-black transition-all shadow-lg active:scale-95"
-            >
-              + BAG
-            </button>
-            {onBuyNow && (
+          {isOutOfStock ? (
+            <div className="absolute inset-x-3 bottom-3 z-20">
               <button
-                onClick={e => { e.stopPropagation(); onBuyNow(p) }}
-                className="flex-1 bg-gradient-to-r from-zinc-900 to-zinc-950 backdrop-blur-md text-white text-[10px] font-bold tracking-[0.15em] py-3 rounded-xl hover:from-black hover:to-black transition-all shadow-lg border border-white/20 active:scale-95"
+                type="button"
+                disabled
+                onClick={e => e.stopPropagation()}
+                className="w-full bg-zinc-950/90 text-zinc-200 text-[10px] font-black tracking-[0.18em] py-2.5 rounded-xl border border-white/25 cursor-not-allowed flex items-center justify-center gap-1.5 shadow-lg"
               >
-                ⚡ BUY
+                <span>🔒</span>
+                <span>OUT OF STOCK</span>
               </button>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="absolute inset-x-3 bottom-3 translate-y-3 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 flex gap-2 z-10">
+              <button
+                onClick={e => { e.stopPropagation(); onAdd(p) }}
+                className="flex-1 bg-black/90 backdrop-blur-md text-white text-[10px] font-bold tracking-[0.15em] py-3 rounded-xl hover:bg-black transition-all shadow-lg active:scale-95"
+              >
+                + BAG
+              </button>
+              {onBuyNow && (
+                <button
+                  onClick={e => { e.stopPropagation(); onBuyNow(p) }}
+                  className="flex-1 bg-gradient-to-r from-zinc-900 to-zinc-950 backdrop-blur-md text-white text-[10px] font-bold tracking-[0.15em] py-3 rounded-xl hover:from-black hover:to-black transition-all shadow-lg border border-white/20 active:scale-95"
+                >
+                  ⚡ BUY
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="mt-3.5 space-y-1.5 cursor-pointer px-1" onClick={() => onView(p)}>
@@ -203,9 +264,16 @@ function ProductCard({
             </span>
           </div>
 
-          <p className="text-[11px] text-zinc-500 font-medium">
-            Best Price <span className="font-bold text-zinc-900">₹{Math.round(p.price * 0.92).toLocaleString()}</span> with <span className="font-semibold text-zinc-700 border-b border-dashed border-zinc-400">AROVIA150</span>
-          </p>
+          {isOutOfStock ? (
+            <p className="text-[10px] font-black text-red-600 uppercase tracking-wider flex items-center gap-1">
+              <span>🔒</span>
+              <span>Out of Stock — Restocking Soon</span>
+            </p>
+          ) : (
+            <p className="text-[11px] text-zinc-500 font-medium">
+              Best Price <span className="font-bold text-zinc-900">₹{Math.round(p.price * 0.92).toLocaleString()}</span> with <span className="font-semibold text-zinc-700 border-b border-dashed border-zinc-400">AROVIA150</span>
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -548,15 +616,21 @@ function WishlistDrawer({
                             ))}
                           </div>
                         </div>
-                        <button
-                          onClick={() => {
-                            onAddToCart(p, chosenSize)
-                            onRemoveWishlist(p.id)
-                          }}
-                          className="w-full bg-black text-white text-[10px] font-bold tracking-wider py-2 hover:bg-gray-800 transition-colors"
-                        >
-                          MOVE TO BAG
-                        </button>
+                        {(p.stock ?? 100) <= 0 ? (
+                          <div className="w-full bg-zinc-200 text-zinc-500 text-[10px] font-bold tracking-wider py-2 text-center cursor-not-allowed">
+                            🔒 OUT OF STOCK
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              onAddToCart(p, chosenSize)
+                              onRemoveWishlist(p.id)
+                            }}
+                            className="w-full bg-black text-white text-[10px] font-bold tracking-wider py-2 hover:bg-gray-800 transition-colors"
+                          >
+                            MOVE TO BAG
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -571,7 +645,9 @@ function WishlistDrawer({
               <button
                 onClick={() => {
                   wishlistProducts.forEach(p => {
-                    const sz = selectedSizes[p.id] || 'M'
+                    if ((p.stock ?? 100) <= 0) return
+                    const pSizes = getProductSizes(p)
+                    const sz = selectedSizes[p.id] || (pSizes.includes('M') ? 'M' : (pSizes[0] || 'M'))
                     onAddToCart(p, sz)
                     onRemoveWishlist(p.id)
                   })
@@ -775,8 +851,7 @@ function CartDrawer({ open, onClose, cart, onRemove, onQtyChange, onCheckout }: 
   if (!open) return null
 
   const subtotal = cart.reduce((s, i) => s + i.product.price * i.qty, 0)
-  const freeShipThreshold = 999
-  const progress = Math.min(100, (subtotal / freeShipThreshold) * 100)
+  const hasOutOfStockItem = cart.some(i => (i.product.stock ?? 100) <= 0)
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
@@ -786,7 +861,7 @@ function CartDrawer({ open, onClose, cart, onRemove, onQtyChange, onCheckout }: 
           {/* Header */}
           <div className="p-6 border-b border-gray-100 flex items-center justify-between">
             <h2 className="text-base font-bold tracking-wider">SHOPPING BAG ({cart.reduce((a, b) => a + b.qty, 0)})</h2>
-            <button onClick={onClose} className="text-gray-400 hover:text-black text-xl font-bold">✕</button>
+            <button onClick={onClose} className="text-gray-400 hover:text-black text-xl font-bold cursor-pointer">✕</button>
           </div>
 
           {/* Free Shipping & Gift Progress */}
@@ -823,29 +898,45 @@ function CartDrawer({ open, onClose, cart, onRemove, onQtyChange, onCheckout }: 
                 Your bag is currently empty.
               </div>
             ) : (
-              cart.map((item, idx) => (
-                <div key={`${item.product.id}-${item.size}-${idx}`} className="flex gap-4 border-b border-gray-100 pb-5">
-                  <img src={img(item.product.imgId, 100, 140)} alt={item.product.name} className="w-16 h-22 object-cover bg-gray-100 rounded-xs" />
-                  <div className="flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex justify-between items-start">
-                        <h4 className="text-xs font-bold leading-tight">{item.product.name}</h4>
-                        <button onClick={() => onRemove(item.product.id, item.size)} className="text-gray-400 hover:text-black text-xs ml-2">✕</button>
+              cart.map((item, idx) => {
+                const maxStock = item.product.stock ?? 100
+                const itemOos = maxStock <= 0
+                return (
+                  <div key={`${item.product.id}-${item.size}-${idx}`} className="flex gap-4 border-b border-gray-100 pb-5">
+                    <img src={img(item.product.imgId, 100, 140)} alt={item.product.name} className={`w-16 h-22 object-cover bg-gray-100 rounded-xs ${itemOos ? 'grayscale opacity-60' : ''}`} />
+                    <div className="flex-1 flex flex-col justify-between">
+                      <div>
+                        <div className="flex justify-between items-start">
+                          <h4 className="text-xs font-bold leading-tight">{item.product.name}</h4>
+                          <button onClick={() => onRemove(item.product.id, item.size)} className="text-gray-400 hover:text-black text-xs ml-2 cursor-pointer">✕</button>
+                        </div>
+                        <p className="text-[11px] text-gray-500 mt-0.5">Size: {item.size} • Color: <span className="inline-block w-2.5 h-2.5 rounded-full border border-gray-300 align-middle ml-1" style={{ backgroundColor: item.color }} /></p>
+                        <p className="font-bold text-xs mt-1">₹{item.product.price.toLocaleString()}</p>
+                        {itemOos && (
+                          <p className="text-[10px] text-red-600 font-bold mt-1">🔒 Out of Stock — Remove to continue</p>
+                        )}
                       </div>
-                      <p className="text-[11px] text-gray-500 mt-0.5">Size: {item.size} • Color: <span className="inline-block w-2.5 h-2.5 rounded-full border border-gray-300 align-middle ml-1" style={{ backgroundColor: item.color }} /></p>
-                      <p className="font-bold text-xs mt-1">₹{item.product.price.toLocaleString()}</p>
-                    </div>
 
-                    <div className="flex items-center gap-2 mt-2">
-                      <div className="flex items-center border border-gray-200">
-                        <button onClick={() => onQtyChange(item.product.id, item.size, item.qty - 1)} className="px-2 py-0.5 text-xs hover:bg-gray-100">-</button>
-                        <span className="px-2 text-xs font-medium">{item.qty}</span>
-                        <button onClick={() => onQtyChange(item.product.id, item.size, item.qty + 1)} className="px-2 py-0.5 text-xs hover:bg-gray-100">+</button>
+                      <div className="flex items-center gap-2 mt-2">
+                        <div className="flex items-center border border-gray-200">
+                          <button onClick={() => onQtyChange(item.product.id, item.size, item.qty - 1)} className="px-2 py-0.5 text-xs hover:bg-gray-100 cursor-pointer">-</button>
+                          <span className="px-2 text-xs font-medium">{item.qty}</span>
+                          <button
+                            disabled={itemOos || item.qty >= maxStock}
+                            onClick={() => onQtyChange(item.product.id, item.size, Math.min(maxStock, item.qty + 1))}
+                            className="px-2 py-0.5 text-xs hover:bg-gray-100 disabled:opacity-40 cursor-pointer"
+                          >
+                            +
+                          </button>
+                        </div>
+                        {!itemOos && maxStock <= 10 && (
+                          <span className="text-[10px] text-amber-700 font-medium">Only {maxStock} left</span>
+                        )}
                       </div>
                     </div>
                   </div>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
 
@@ -856,12 +947,18 @@ function CartDrawer({ open, onClose, cart, onRemove, onQtyChange, onCheckout }: 
                 <span>Subtotal</span>
                 <span>₹{subtotal.toLocaleString()}</span>
               </div>
+              {hasOutOfStockItem && (
+                <p className="text-[11px] text-red-600 bg-red-50 border border-red-200 rounded p-2 font-semibold">
+                  🔒 Please remove Out of Stock item(s) before proceeding to checkout.
+                </p>
+              )}
               <p className="text-[10px] text-gray-400">Shipping, taxes, and discounts calculated at checkout.</p>
               <button
+                disabled={hasOutOfStockItem}
                 onClick={() => { onClose(); onCheckout() }}
-                className="w-full bg-black text-white text-xs font-bold tracking-[0.15em] py-4 hover:bg-gray-800 transition-colors"
+                className="w-full bg-black text-white text-xs font-bold tracking-[0.15em] py-4 hover:bg-gray-800 transition-colors disabled:bg-zinc-300 disabled:text-zinc-500 disabled:cursor-not-allowed cursor-pointer"
               >
-                PROCEED TO CHECKOUT
+                {hasOutOfStockItem ? 'REMOVE OUT OF STOCK ITEMS' : 'PROCEED TO CHECKOUT'}
               </button>
             </div>
           )}
@@ -899,16 +996,22 @@ function RazorpayModal({
   const [selectedBank, setSelectedBank] = useState('HDFC')
   const [step, setStep] = useState<'select' | 'processing' | 'success'>('select')
 
+  useEffect(() => {
+    if (open) {
+      setStep('select')
+    }
+  }, [open])
+
   if (!open) return null
 
-  const handlePay = async () => {
+  const handlePay = () => {
     setStep('processing')
     setTimeout(() => {
       setStep('success')
       setTimeout(() => {
         onPaymentSuccess(method)
-      }, 1200)
-    }, 1500)
+      }, 900)
+    }, 1100)
   }
 
   return (
@@ -1954,14 +2057,20 @@ function PDPPage({
         <div className="space-y-4">
           <div className="relative aspect-[3/4] bg-zinc-950 rounded-3xl overflow-hidden shadow-2xl border border-zinc-200/60 group select-none">
             {activeImageId ? (
-              <img src={img(activeImageId, 800, 1066)} alt={product.name} className="w-full h-full object-cover transition-all duration-300" />
+              <img
+                src={img(activeImageId, 800, 1066)}
+                alt={product.name}
+                className={`w-full h-full object-cover transition-all duration-300 ${
+                  (product.stock ?? 100) <= 0 ? 'grayscale opacity-70' : ''
+                }`}
+              />
             ) : (
               <div className="w-full h-full bg-gradient-to-br from-zinc-900 to-black flex flex-col items-center justify-center p-8 text-center">
                 <span className="text-3xl font-black text-white/30 tracking-widest uppercase font-serif">AROVIA</span>
                 <span className="text-xs text-zinc-500 uppercase tracking-widest mt-2">{product.name}</span>
               </div>
             )}
-            <Badge text={product.badge} />
+            {(product.stock ?? 100) <= 0 ? <OutOfStockSeal /> : <Badge text={product.badge} />}
 
             {/* Left and Right Side Arrows to switch images in slide */}
             {galleryImages.length > 1 && (
@@ -2034,7 +2143,14 @@ function PDPPage({
               <Stars rating={product.rating} />
               <span className="text-xs text-zinc-500 font-medium">({productReviews.length || product.reviews} reviews)</span>
               <span className="text-zinc-300">•</span>
-              <span className="text-xs text-emerald-700 font-semibold bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/60">In Stock ({product.stock ?? 100} units)</span>
+              {(product.stock ?? 100) <= 0 ? (
+                <span className="text-xs text-red-700 font-bold bg-red-50 px-2.5 py-0.5 rounded-full border border-red-200 flex items-center gap-1">
+                  <span>🔒</span>
+                  <span>Out of Stock</span>
+                </span>
+              ) : (
+                <span className="text-xs text-emerald-700 font-semibold bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/60">In Stock ({product.stock ?? 100} units)</span>
+              )}
             </div>
           </div>
 
@@ -2100,18 +2216,32 @@ function PDPPage({
 
           {/* CTAs */}
           <div className="space-y-3 pt-3">
-            <button
-              onClick={() => onAdd(product, selectedSize, selectedColor)}
-              className="w-full bg-zinc-950 text-white text-xs font-bold tracking-[0.2em] py-4 rounded-full hover:bg-zinc-800 hover:scale-[1.01] active:scale-[0.99] transition-all shadow-xl shadow-zinc-900/10 cursor-pointer"
-            >
-              ADD TO BAG
-            </button>
-            <button
-              onClick={() => onBuyNow(product, selectedSize, selectedColor)}
-              className="w-full bg-gradient-to-r from-amber-500 to-amber-600 text-zinc-950 text-xs font-black tracking-[0.2em] py-4 rounded-full hover:brightness-105 hover:scale-[1.01] active:scale-[0.99] transition-all shadow-xl shadow-amber-500/20 cursor-pointer flex items-center justify-center gap-2"
-            >
-              <span>⚡ BUY NOW WITH 1-CLICK</span>
-            </button>
+            {(product.stock ?? 100) <= 0 ? (
+              <div className="p-4 rounded-2xl border-2 border-red-200 bg-red-50 text-center space-y-2">
+                <div className="inline-flex items-center gap-2 bg-zinc-950 text-white text-xs font-black tracking-[0.2em] uppercase px-4 py-2 rounded-full shadow">
+                  <span>🔒</span>
+                  <span>OUT OF STOCK</span>
+                </div>
+                <p className="text-xs text-red-700 font-semibold">
+                  This item is currently locked / out of stock. Add to wishlist to save it for restock.
+                </p>
+              </div>
+            ) : (
+              <>
+                <button
+                  onClick={() => onAdd(product, selectedSize, selectedColor)}
+                  className="w-full bg-zinc-950 text-white text-xs font-bold tracking-[0.2em] py-4 rounded-full hover:bg-zinc-800 hover:scale-[1.01] active:scale-[0.99] transition-all shadow-xl shadow-zinc-900/10 cursor-pointer"
+                >
+                  ADD TO BAG
+                </button>
+                <button
+                  onClick={() => onBuyNow(product, selectedSize, selectedColor)}
+                  className="w-full bg-gradient-to-r from-amber-500 to-amber-600 text-zinc-950 text-xs font-black tracking-[0.2em] py-4 rounded-full hover:brightness-105 hover:scale-[1.01] active:scale-[0.99] transition-all shadow-xl shadow-amber-500/20 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <span>⚡ BUY NOW WITH 1-CLICK</span>
+                </button>
+              </>
+            )}
             <button
               onClick={() => onToggleWishlist(product.id)}
               className="w-full border border-zinc-200 text-zinc-800 text-xs font-bold py-3.5 rounded-full hover:bg-zinc-50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
@@ -2456,12 +2586,21 @@ function PDPPage({
           >
             {getProductSizes(product).map(s => <option key={s} value={s}>{s}</option>)}
           </select>
-          <button
-            onClick={() => onAdd(product, selectedSize, selectedColor)}
-            className="bg-black text-white text-[10px] font-bold tracking-wider px-3.5 py-2.5 rounded-lg shadow-sm hover:bg-gray-800 transition-colors whitespace-nowrap"
-          >
-            ADD TO BAG
-          </button>
+          {(product.stock ?? 100) <= 0 ? (
+            <button
+              disabled
+              className="bg-zinc-200 text-zinc-500 text-[10px] font-black tracking-wider px-3.5 py-2.5 rounded-lg cursor-not-allowed whitespace-nowrap"
+            >
+              🔒 OUT OF STOCK
+            </button>
+          ) : (
+            <button
+              onClick={() => onAdd(product, selectedSize, selectedColor)}
+              className="bg-black text-white text-[10px] font-bold tracking-wider px-3.5 py-2.5 rounded-lg shadow-sm hover:bg-gray-800 transition-colors whitespace-nowrap"
+            >
+              ADD TO BAG
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -2734,6 +2873,7 @@ function CartPage({
   cart,
   onRemove,
   onQtyChange,
+  onClearCart,
   onPlaceOrder,
   onProcessPayment,
   onContinueShopping,
@@ -2742,6 +2882,7 @@ function CartPage({
   cart: CartItem[]
   onRemove: (id: number, size: string) => void
   onQtyChange: (id: number, size: string, qty: number) => void
+  onClearCart: () => void
   onPlaceOrder: (
     items: any[],
     subtotal: number,
@@ -2761,90 +2902,161 @@ function CartPage({
   onTrackOrder?: (order: DBOrder) => void
 }) {
   const subtotal = cart.reduce((s, i) => s + i.product.price * i.qty, 0)
-  const shipping = subtotal > 999 ? 0 : 99
+  const hasOutOfStockItem = cart.some(i => (i.product.stock ?? 100) <= 0)
   const [coupon, setCoupon] = useState('')
-  const [couponApplied, setCouponApplied] = useState(false)
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null)
+  const [couponMsg, setCouponMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
-  // Customer Checkout Details
-  const [custName, setCustName] = useState('Ananya Sharma')
-  const [custEmail, setCustEmail] = useState('ananya@example.com')
-  const [custPhone, setCustPhone] = useState('9876543210')
-  const [custAddress, setCustAddress] = useState('Flat 402, Sunshine Heights, Bandra West')
-  const [custCity, setCustCity] = useState('Mumbai')
-  const [custState, setCustState] = useState('Maharashtra')
-  const [custPincode, setCustPincode] = useState('400050')
+  const shipping = appliedCoupon === 'FREESHIP' || subtotal >= 999 ? 0 : 99
+
+  // Customer Checkout Details (clean placeholders, persisted optionally in localStorage)
+  const [custName, setCustName] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('arovia_cust_name') || '' : ''))
+  const [custEmail, setCustEmail] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('arovia_cust_email') || '' : ''))
+  const [custPhone, setCustPhone] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('arovia_cust_phone') || '' : ''))
+  const [custAddress, setCustAddress] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('arovia_cust_address') || '' : ''))
+  const [custCity, setCustCity] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('arovia_cust_city') || '' : ''))
+  const [custState, setCustState] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('arovia_cust_state') || '' : ''))
+  const [custPincode, setCustPincode] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('arovia_cust_pincode') || '' : ''))
   const [formError, setFormError] = useState('')
+  const [isProcessingCheckout, setIsProcessingCheckout] = useState(false)
 
   const [razorpayOpen, setRazorpayOpen] = useState(false)
-  const [pendingOrderId, setPendingOrderId] = useState<string>('')
-  const [confirmedPaymentId, setConfirmedPaymentId] = useState<string>('')
-  const [orderComplete, setOrderComplete] = useState(false)
+  const [checkoutRefId, setCheckoutRefId] = useState<string>('')
+  const [completedOrder, setCompletedOrder] = useState<DBOrder | null>(null)
 
-  const discount = couponApplied ? Math.round(subtotal * 0.08) : 0
-  const total = subtotal - discount + shipping
+  const discount = useMemo(() => {
+    if (!appliedCoupon) return 0
+    if (appliedCoupon === 'AROVIA150') return subtotal >= 1500 ? 150 : Math.round(subtotal * 0.08)
+    if (appliedCoupon === 'WELCOME10' || appliedCoupon === 'SAVE10') return Math.round(subtotal * 0.1)
+    if (appliedCoupon === 'FIT20') return Math.round(subtotal * 0.2)
+    return 0
+  }, [appliedCoupon, subtotal])
 
-  const handleStartCheckout = async (e: React.FormEvent) => {
+  const total = Math.max(0, subtotal - discount + shipping)
+
+  const handleApplyCoupon = () => {
+    const code = coupon.trim().toUpperCase()
+    if (!code) {
+      setCouponMsg({ ok: false, text: 'Enter a promo code first.' })
+      return
+    }
+    if (code === 'AROVIA150') {
+      setAppliedCoupon(code)
+      setCouponMsg({ ok: true, text: subtotal >= 1500 ? '✓ AROVIA150 applied: ₹150 OFF!' : '✓ AROVIA150 applied: 8% OFF!' })
+    } else if (code === 'WELCOME10' || code === 'SAVE10') {
+      setAppliedCoupon(code)
+      setCouponMsg({ ok: true, text: `✓ ${code} applied: 10% OFF!` })
+    } else if (code === 'FIT20') {
+      if (subtotal < 1999) {
+        setCouponMsg({ ok: false, text: 'FIT20 requires a minimum order of ₹1,999.' })
+        return
+      }
+      setAppliedCoupon(code)
+      setCouponMsg({ ok: true, text: '✓ FIT20 applied: 20% OFF!' })
+    } else if (code === 'FREESHIP') {
+      setAppliedCoupon(code)
+      setCouponMsg({ ok: true, text: '✓ FREESHIP applied: Free Express Delivery!' })
+    } else {
+      setCouponMsg({ ok: false, text: `Code "${code}" is invalid. Try AROVIA150 or WELCOME10.` })
+    }
+  }
+
+  const handleStartCheckout = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!custName.trim() || !custEmail.trim() || !custAddress.trim() || !custPincode.trim()) {
-      setFormError('Please fill in all mandatory delivery address fields.')
+    if (hasOutOfStockItem) {
+      setFormError('One or more items in your bag are Out of Stock. Please remove them to continue.')
+      return
+    }
+    if (!custName.trim() || !custEmail.trim() || !custAddress.trim() || !custCity.trim() || !custState.trim()) {
+      setFormError('Please fill in all mandatory delivery address fields (Name, Email, Address, City, State).')
       return
     }
     if (!/^\d{10}$/.test(custPhone.trim())) {
       setFormError('Please enter a valid 10-digit mobile number.')
       return
     }
+    if (!/^\d{6}$/.test(custPincode.trim())) {
+      setFormError('Please enter a valid 6-digit Indian PIN code.')
+      return
+    }
     setFormError('')
-
-    const orderId = await onPlaceOrder(
-      cart,
-      subtotal,
-      discount,
-      shipping,
-      total,
-      custName,
-      custEmail,
-      custAddress,
-      custPhone,
-      custPincode,
-      custCity,
-      custState
-    )
-    setPendingOrderId(orderId)
+    try {
+      localStorage.setItem('arovia_cust_name', custName.trim())
+      localStorage.setItem('arovia_cust_email', custEmail.trim())
+      localStorage.setItem('arovia_cust_phone', custPhone.trim())
+      localStorage.setItem('arovia_cust_address', custAddress.trim())
+      localStorage.setItem('arovia_cust_city', custCity.trim())
+      localStorage.setItem('arovia_cust_state', custState.trim())
+      localStorage.setItem('arovia_cust_pincode', custPincode.trim())
+    } catch {}
+    setCheckoutRefId('CHK-' + Math.floor(100000 + Math.random() * 900000))
     setRazorpayOpen(true)
   }
 
   const handlePaymentSuccess = async (method: string) => {
-    const payId = await onProcessPayment(pendingOrderId, method, total)
-    setConfirmedPaymentId(payId)
-    setRazorpayOpen(false)
-    setOrderComplete(true)
+    if (isProcessingCheckout) return
+    setIsProcessingCheckout(true)
+    const itemsSnapshot = cart.map(c => ({
+      productId: c.product.id,
+      name: c.product.name,
+      price: c.product.price,
+      size: c.size,
+      color: c.color,
+      qty: c.qty,
+      product: c.product
+    }))
+    try {
+      const orderId = await onPlaceOrder(
+        itemsSnapshot,
+        subtotal,
+        discount,
+        shipping,
+        total,
+        custName.trim(),
+        custEmail.trim(),
+        custAddress.trim(),
+        custPhone.trim(),
+        custPincode.trim(),
+        custCity.trim(),
+        custState.trim()
+      )
+      const payId = await onProcessPayment(orderId, method, total)
+      const receiptOrder: DBOrder = {
+        id: orderId,
+        session_id: 'session',
+        items: itemsSnapshot,
+        subtotal,
+        discount,
+        shipping,
+        total,
+        status: 'Processing',
+        payment_status: method === 'cod' ? 'COD' : 'Paid',
+        payment_id: payId,
+        tracking_number: 'BLZ' + Math.floor(10000000 + Math.random() * 90000000),
+        customer_name: custName.trim(),
+        customer_email: custEmail.trim(),
+        customer_phone: custPhone.trim(),
+        shipping_address: custAddress.trim(),
+        city: custCity.trim(),
+        state: custState.trim(),
+        postal_code: custPincode.trim(),
+        created_at: new Date().toISOString()
+      }
+      onClearCart()
+      setRazorpayOpen(false)
+      setCompletedOrder(receiptOrder)
+    } catch (err) {
+      setFormError('Failed to finalize order. Please try again.')
+      setRazorpayOpen(false)
+    } finally {
+      setIsProcessingCheckout(false)
+    }
   }
 
-  if (orderComplete) {
-    const mockOrder: DBOrder = {
-      id: pendingOrderId,
-      session_id: 'session',
-      items: cart,
-      subtotal,
-      discount,
-      shipping,
-      total,
-      status: 'Processing',
-      payment_status: 'Paid',
-      payment_id: confirmedPaymentId,
-      tracking_number: 'TRK-' + Math.floor(100000 + Math.random() * 900000),
-      customer_name: custName,
-      customer_email: custEmail,
-      customer_phone: custPhone,
-      shipping_address: custAddress,
-      city: custCity,
-      state: custState,
-      postal_code: custPincode,
-      created_at: new Date().toISOString()
-    }
+  if (completedOrder) {
     return (
       <OrderInvoiceReceipt
-        order={mockOrder}
+        order={completedOrder}
         onContinueShopping={onContinueShopping}
         onTrackOrder={onTrackOrder}
       />
@@ -2858,10 +3070,10 @@ function CartPage({
           🛍
         </div>
         <h2 className="text-xl font-bold mb-2">Your Bag is Empty</h2>
-        <p className="text-xs text-gray-500 mb-6">Looks like you haven't added any items to your bag yet.</p>
+        <p className="text-xs text-gray-500 mb-6">Looks like you haven&apos;t added any items to your bag yet.</p>
         <button
           onClick={onContinueShopping}
-          className="bg-black text-white text-xs font-bold tracking-[0.15em] px-8 py-3.5 hover:bg-gray-800 transition-colors"
+          className="bg-black text-white text-xs font-bold tracking-[0.15em] px-8 py-3.5 hover:bg-gray-800 transition-colors cursor-pointer"
         >
           EXPLORE NEW ARRIVALS
         </button>
@@ -2879,46 +3091,63 @@ function CartPage({
           {/* Cart items */}
           <div className="border border-gray-200 rounded-lg p-6 divide-y divide-gray-100 bg-white">
             <h3 className="font-bold text-sm mb-4">Your Items ({cart.reduce((a, b) => a + b.qty, 0)})</h3>
-            {cart.map((item, idx) => (
-              <div key={`${item.product.id}-${item.size}-${idx}`} className="py-4 flex gap-4">
-                <img src={img(item.product.imgId, 100, 140)} alt="" className="w-16 h-22 object-cover bg-gray-100 rounded-xs" />
-                <div className="flex-1 flex flex-col justify-between">
-                  <div>
-                    <div className="flex justify-between">
-                      <h4 className="font-bold text-sm">{item.product.name}</h4>
-                      <button onClick={() => onRemove(item.product.id, item.size)} className="text-gray-400 hover:text-black text-xs">✕</button>
+            {cart.map((item, idx) => {
+              const maxStock = item.product.stock ?? 100
+              const itemOos = maxStock <= 0
+              return (
+                <div key={`${item.product.id}-${item.size}-${idx}`} className="py-4 flex gap-4">
+                  <img src={img(item.product.imgId, 100, 140)} alt={item.product.name} className={`w-16 h-22 object-cover bg-gray-100 rounded-xs ${itemOos ? 'grayscale opacity-60' : ''}`} />
+                  <div className="flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="flex justify-between">
+                        <h4 className="font-bold text-sm">{item.product.name}</h4>
+                        <button onClick={() => onRemove(item.product.id, item.size)} className="text-gray-400 hover:text-black text-xs cursor-pointer">✕</button>
+                      </div>
+                      <p className="text-xs text-gray-500">Size: <span className="font-semibold text-black">{item.size}</span></p>
+                      <p className="text-xs font-black mt-1">₹{item.product.price.toLocaleString()}</p>
+                      {itemOos && (
+                        <p className="text-xs text-red-600 font-bold mt-1">🔒 Out of Stock — Remove to proceed with checkout</p>
+                      )}
                     </div>
-                    <p className="text-xs text-gray-500">Size: <span className="font-semibold text-black">{item.size}</span></p>
-                    <p className="text-xs font-black mt-1">₹{item.product.price.toLocaleString()}</p>
-                  </div>
-                  <div className="flex items-center gap-2 mt-2">
-                    <div className="flex items-center border border-gray-200">
-                      <button onClick={() => onQtyChange(item.product.id, item.size, item.qty - 1)} className="px-2 py-0.5 text-xs hover:bg-gray-100">-</button>
-                      <span className="px-2 text-xs font-medium">{item.qty}</span>
-                      <button onClick={() => onQtyChange(item.product.id, item.size, item.qty + 1)} className="px-2 py-0.5 text-xs hover:bg-gray-100">+</button>
+                    <div className="flex items-center gap-2 mt-2">
+                      <div className="flex items-center border border-gray-200">
+                        <button onClick={() => onQtyChange(item.product.id, item.size, item.qty - 1)} className="px-2 py-0.5 text-xs hover:bg-gray-100 cursor-pointer">-</button>
+                        <span className="px-2 text-xs font-medium">{item.qty}</span>
+                        <button
+                          disabled={itemOos || item.qty >= maxStock}
+                          onClick={() => onQtyChange(item.product.id, item.size, Math.min(maxStock, item.qty + 1))}
+                          className="px-2 py-0.5 text-xs hover:bg-gray-100 disabled:opacity-40 cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                      {!itemOos && maxStock <= 10 && (
+                        <span className="text-[11px] text-amber-700 font-semibold">Only {maxStock} available</span>
+                      )}
                     </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
 
           {/* Delivery Details Form */}
           <form id="checkout-form" onSubmit={handleStartCheckout} className="border border-gray-200 rounded-lg p-6 bg-white space-y-4">
             <h3 className="font-bold text-sm border-b border-gray-100 pb-3">Delivery & Shipping Address</h3>
-            
+
             {formError && (
               <p className="text-xs text-red-600 bg-red-50 p-2.5 rounded border border-red-200 font-medium">
                 {formError}
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="font-semibold block mb-1">Full Name *</label>
                 <input
                   type="text"
                   required
+                  placeholder="Enter your full name"
                   value={custName}
                   onChange={e => setCustName(e.target.value)}
                   className="w-full border border-gray-300 rounded px-3 py-2"
@@ -2929,6 +3158,7 @@ function CartPage({
                 <input
                   type="email"
                   required
+                  placeholder="you@example.com"
                   value={custEmail}
                   onChange={e => setCustEmail(e.target.value)}
                   className="w-full border border-gray-300 rounded px-3 py-2"
@@ -2936,15 +3166,16 @@ function CartPage({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="font-semibold block mb-1">Mobile Phone (10 digits) *</label>
                 <input
                   type="tel"
                   maxLength={10}
                   required
+                  placeholder="9876543210"
                   value={custPhone}
-                  onChange={e => setCustPhone(e.target.value)}
+                  onChange={e => setCustPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                   className="w-full border border-gray-300 rounded px-3 py-2 font-mono"
                 />
               </div>
@@ -2954,8 +3185,9 @@ function CartPage({
                   type="text"
                   maxLength={6}
                   required
+                  placeholder="110001"
                   value={custPincode}
-                  onChange={e => setCustPincode(e.target.value)}
+                  onChange={e => setCustPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   className="w-full border border-gray-300 rounded px-3 py-2 font-mono"
                 />
               </div>
@@ -2966,26 +3198,31 @@ function CartPage({
               <input
                 type="text"
                 required
+                placeholder="House / Flat No., Street, Landmark"
                 value={custAddress}
                 onChange={e => setCustAddress(e.target.value)}
                 className="w-full border border-gray-300 rounded px-3 py-2"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
-                <label className="font-semibold block mb-1">City</label>
+                <label className="font-semibold block mb-1">City *</label>
                 <input
                   type="text"
+                  required
+                  placeholder="City"
                   value={custCity}
                   onChange={e => setCustCity(e.target.value)}
                   className="w-full border border-gray-300 rounded px-3 py-2"
                 />
               </div>
               <div>
-                <label className="font-semibold block mb-1">State</label>
+                <label className="font-semibold block mb-1">State *</label>
                 <input
                   type="text"
+                  required
+                  placeholder="State"
                   value={custState}
                   onChange={e => setCustState(e.target.value)}
                   className="w-full border border-gray-300 rounded px-3 py-2"
@@ -3004,25 +3241,37 @@ function CartPage({
             <div className="flex gap-2">
               <input
                 type="text"
-                placeholder="Discount Code (AROVIA150)"
+                placeholder="Promo Code (AROVIA150)"
                 value={coupon}
                 onChange={e => setCoupon(e.target.value.toUpperCase())}
                 className="text-xs border border-gray-300 rounded px-3 py-2 flex-1 font-mono uppercase"
               />
-              <button
-                type="button"
-                onClick={() => {
-                  if (coupon === 'AROVIA150' || coupon === 'SAVE10') {
-                    setCouponApplied(true)
-                  }
-                }}
-                className="bg-gray-100 text-black text-xs font-bold px-3 py-2 rounded hover:bg-black hover:text-white"
-              >
-                Apply
-              </button>
+              {appliedCoupon ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppliedCoupon(null)
+                    setCoupon('')
+                    setCouponMsg(null)
+                  }}
+                  className="bg-red-50 text-red-700 border border-red-200 text-xs font-bold px-3 py-2 rounded hover:bg-red-100 cursor-pointer"
+                >
+                  Remove
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleApplyCoupon}
+                  className="bg-gray-100 text-black text-xs font-bold px-3 py-2 rounded hover:bg-black hover:text-white cursor-pointer"
+                >
+                  Apply
+                </button>
+              )}
             </div>
-            {couponApplied && (
-              <p className="text-[11px] text-green-700 font-semibold">✓ Promo code applied: 8% off order!</p>
+            {couponMsg && (
+              <p className={`text-[11px] font-semibold ${couponMsg.ok ? 'text-green-700' : 'text-red-600'}`}>
+                {couponMsg.text}
+              </p>
             )}
 
             <div className="space-y-2 text-xs pt-2">
@@ -3032,7 +3281,7 @@ function CartPage({
               </div>
               {discount > 0 && (
                 <div className="flex justify-between text-green-700">
-                  <span>Coupon Discount</span>
+                  <span>Coupon Discount ({appliedCoupon})</span>
                   <span>-₹{discount.toLocaleString()}</span>
                 </div>
               )}
@@ -3049,9 +3298,10 @@ function CartPage({
             <button
               type="submit"
               form="checkout-form"
-              className="w-full bg-[#0c2340] hover:bg-[#07192e] text-white text-xs font-bold tracking-[0.15em] py-4 rounded transition-colors shadow-md flex items-center justify-center gap-2"
+              disabled={hasOutOfStockItem || isProcessingCheckout}
+              className="w-full bg-[#0c2340] hover:bg-[#07192e] text-white text-xs font-bold tracking-[0.15em] py-4 rounded transition-colors shadow-md flex items-center justify-center gap-2 disabled:bg-zinc-300 disabled:text-zinc-500 disabled:cursor-not-allowed cursor-pointer"
             >
-              <span>PAY VIA RAZORPAY</span>
+              <span>{hasOutOfStockItem ? 'REMOVE OUT OF STOCK ITEMS' : isProcessingCheckout ? 'PROCESSING...' : 'PAY VIA RAZORPAY'}</span>
               <span>🔒</span>
             </button>
 
@@ -3067,7 +3317,7 @@ function CartPage({
         open={razorpayOpen}
         onClose={() => setRazorpayOpen(false)}
         amount={total}
-        orderId={pendingOrderId}
+        orderId={checkoutRefId}
         customerName={custName}
         customerEmail={custEmail}
         customerPhone={custPhone}
@@ -3355,11 +3605,23 @@ export default function App() {
     return productsList.filter(p => wishlistIds.includes(p.id))
   }, [productsList, wishlistIds])
 
-  const handleAddToCart = (p: Product, size = 'M', color = p.colors[0] || '#111') => {
-    const existing = cart.find(i => Number(i.product.id) === Number(p.id) && i.size === size)
-    const newQty = existing ? existing.qty + 1 : 1
-    syncCartItem(p.id, size, color, newQty)
-    showToast(`Added "${p.name}" (${size}) to your bag`)
+  const handleAddToCart = (p: Product, size?: string, color = p.colors[0] || '#111') => {
+    if ((p.stock ?? 100) <= 0) {
+      showToast(`🔒 "${p.name}" is currently Out of Stock`)
+      return
+    }
+    const pSizes = getProductSizes(p)
+    const resolvedSize = size || (pSizes.includes('M') ? 'M' : (pSizes[0] || 'M'))
+    const existing = cart.find(i => Number(i.product.id) === Number(p.id) && i.size === resolvedSize)
+    const maxStock = p.stock ?? 100
+    const nextQty = existing ? Math.min(maxStock, existing.qty + 1) : 1
+    if (existing && existing.qty >= maxStock) {
+      showToast(`Maximum available stock (${maxStock}) already in bag`)
+      setCartOpen(true)
+      return
+    }
+    syncCartItem(p.id, resolvedSize, color, nextQty)
+    showToast(`Added "${p.name}" (${resolvedSize}) to your bag`)
     setCartOpen(true)
   }
 
@@ -3463,10 +3725,16 @@ export default function App() {
     }
   }
 
-  const handleBuyNow = (p: Product, size = 'M', color = p.colors[0] || '#111') => {
-    const existing = cart.find(i => Number(i.product.id) === Number(p.id) && i.size === size)
+  const handleBuyNow = (p: Product, size?: string, color = p.colors[0] || '#111') => {
+    if ((p.stock ?? 100) <= 0) {
+      showToast(`🔒 "${p.name}" is currently Out of Stock`)
+      return
+    }
+    const pSizes = getProductSizes(p)
+    const resolvedSize = size || (pSizes.includes('M') ? 'M' : (pSizes[0] || 'M'))
+    const existing = cart.find(i => Number(i.product.id) === Number(p.id) && i.size === resolvedSize)
     if (!existing) {
-      syncCartItem(p.id, size, color, 1)
+      syncCartItem(p.id, resolvedSize, color, 1)
     }
     navigateTo('cart')
   }
@@ -3678,14 +3946,18 @@ export default function App() {
         {page === 'cart' && (
           <CartPage
             cart={cart}
-            onRemove={(id, size) => syncCartItem(id, size, '', 0)}
+            onRemove={(id, size) => {
+              const item = cart.find(i => Number(i.product.id) === Number(id) && i.size === size)
+              syncCartItem(id, size, item?.color || '', 0)
+            }}
             onQtyChange={(id, size, qty) => {
-              const item = cart.find(i => i.product.id === id && i.size === size)
+              const item = cart.find(i => Number(i.product.id) === Number(id) && i.size === size)
               if (item) syncCartItem(id, size, item.color, qty)
             }}
+            onClearCart={clearCart}
             onPlaceOrder={placeOrder}
             onProcessPayment={processRazorpayPayment}
-            onContinueShopping={() => { setPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+            onContinueShopping={() => navigateTo('home')}
             onTrackOrder={handleOpenTracker}
           />
         )}
@@ -3744,15 +4016,17 @@ export default function App() {
         open={cartOpen}
         onClose={() => setCartOpen(false)}
         cart={cart}
-        onRemove={(id, size) => syncCartItem(id, size, '', 0)}
+        onRemove={(id, size) => {
+          const item = cart.find(i => Number(i.product.id) === Number(id) && i.size === size)
+          syncCartItem(id, size, item?.color || '', 0)
+        }}
         onQtyChange={(id, size, qty) => {
-          const item = cart.find(i => i.product.id === id && i.size === size)
+          const item = cart.find(i => Number(i.product.id) === Number(id) && i.size === size)
           if (item) syncCartItem(id, size, item.color, qty)
         }}
         onCheckout={() => {
           setCartOpen(false)
-          setPage('cart')
-          window.scrollTo({ top: 0, behavior: 'smooth' })
+          navigateTo('cart')
         }}
       />
 

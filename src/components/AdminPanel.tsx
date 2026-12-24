@@ -2219,23 +2219,45 @@ export default function AdminPanel({
                                 <div className="text-[10px] text-zinc-400 line-through">₹{p.mrp}</div>
                               </td>
 
-                              {/* Stock */}
+                              {/* Stock & Out-of-Stock Quick Toggle */}
                               <td className="p-3">
-                                <div className="flex items-center gap-2">
-                                  <span className={`inline-block w-2 h-2 rounded-full ${stock <= 0 ? 'bg-red-500' : stock <= 20 ? 'bg-amber-500' : 'bg-emerald-500'
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${stock <= 0 ? 'bg-red-500' : stock <= 20 ? 'bg-amber-500' : 'bg-emerald-500'
                                     }`} />
                                   <input
+                                    key={`${p.id}-${stock}`}
                                     type="number"
+                                    min={0}
                                     defaultValue={stock}
                                     onBlur={e => {
                                       const val = Number(e.target.value)
-                                      if (!isNaN(val) && val !== stock) {
+                                      if (!isNaN(val) && val >= 0 && val !== stock) {
                                         onUpdateProductStock(p.id, val)
-                                        showToast(`Stock updated to ${val}`)
+                                        showToast(val === 0 ? `🔒 "${p.name}" marked OUT OF STOCK` : `Stock updated to ${val}`)
                                       }
                                     }}
-                                    className="w-16 bg-zinc-50 border border-zinc-200 rounded px-1.5 py-1 text-center font-mono text-xs focus:bg-white focus:border-black"
+                                    className="w-14 bg-zinc-50 border border-zinc-200 rounded px-1.5 py-1 text-center font-mono text-xs focus:bg-white focus:border-black"
                                   />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (stock <= 0) {
+                                        onUpdateProductStock(p.id, 10)
+                                        showToast(`✅ "${p.name}" marked Back In Stock (10 units)`)
+                                      } else {
+                                        onUpdateProductStock(p.id, 0)
+                                        showToast(`🔒 "${p.name}" locked as OUT OF STOCK`)
+                                      }
+                                    }}
+                                    title={stock <= 0 ? 'Click to restore product In Stock (10 units)' : 'Click to lock product as Out of Stock on Storefront'}
+                                    className={`text-[10px] font-bold px-2 py-1 rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                                      stock <= 0
+                                        ? 'bg-red-600 text-white border-red-600 hover:bg-emerald-600 hover:border-emerald-600'
+                                        : 'bg-zinc-100 text-zinc-700 border-zinc-200 hover:bg-red-600 hover:text-white hover:border-red-600'
+                                    }`}
+                                  >
+                                    {stock <= 0 ? '🔒 Out of Stock' : 'Set OOS'}
+                                  </button>
                                 </div>
                               </td>
 
@@ -2343,11 +2365,15 @@ export default function AdminPanel({
                         <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-bold gap-1">
                           📷 Upload Photo
                         </div>
-                        {p.badge && (
+                        {(p.stock ?? 100) <= 0 ? (
+                          <span className="absolute top-2 right-2 bg-red-600 text-white text-[8px] font-black uppercase px-1.5 py-0.5 rounded shadow">
+                            🔒 OUT OF STOCK
+                          </span>
+                        ) : p.badge ? (
                           <span className="absolute top-2 right-2 bg-black text-white text-[8px] font-black uppercase px-1.5 py-0.5 rounded">
                             {p.badge}
                           </span>
-                        )}
+                        ) : null}
                       </div>
 
                       <div>
@@ -2362,11 +2388,15 @@ export default function AdminPanel({
                         <div className="font-bold text-xs text-zinc-900 truncate" title={p.name}>{p.name}</div>
                         <div className="flex items-center justify-between mt-1 text-xs">
                           <span className="font-extrabold text-zinc-900">₹{p.price}</span>
-                          <span className="text-[10px] text-zinc-400 font-mono">Stock: {p.stock ?? 100}</span>
+                          {(p.stock ?? 100) <= 0 ? (
+                            <span className="text-[10px] text-red-600 font-bold">🔒 OOS</span>
+                          ) : (
+                            <span className="text-[10px] text-zinc-400 font-mono">Stock: {p.stock ?? 100}</span>
+                          )}
                         </div>
                       </div>
 
-                      <div className="mt-2 flex items-center gap-1.5">
+                      <div className="mt-2 flex items-center gap-1">
                         <button
                           onClick={() => {
                             setEditingProd(p)
@@ -2374,14 +2404,30 @@ export default function AdminPanel({
                           }}
                           className="flex-1 text-center bg-zinc-100 hover:bg-black hover:text-white py-1 rounded text-[11px] font-bold transition-colors"
                         >
-                          Edit SKU
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const isOos = (p.stock ?? 100) <= 0
+                            onUpdateProductStock(p.id, isOos ? 10 : 0)
+                            showToast(isOos ? `✅ "${p.name}" back in stock` : `🔒 "${p.name}" set Out of Stock`)
+                          }}
+                          className={`px-1.5 py-1 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+                            (p.stock ?? 100) <= 0
+                              ? 'bg-red-600 text-white hover:bg-emerald-600'
+                              : 'bg-red-50 text-red-700 hover:bg-red-600 hover:text-white'
+                          }`}
+                          title={(p.stock ?? 100) <= 0 ? 'Restore In Stock' : 'Mark Out of Stock'}
+                        >
+                          {(p.stock ?? 100) <= 0 ? '✅ In Stock' : '🔒 OOS'}
                         </button>
                         <button
                           onClick={() => openCloneModal(p)}
-                          className="px-2 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white py-1 rounded text-[11px] font-bold transition-colors cursor-pointer"
+                          className="px-1.5 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white py-1 rounded text-[10px] font-bold transition-colors cursor-pointer"
                           title="Clone Product to another Category / Subcategory"
                         >
-                          📋 Clone
+                          📋
                         </button>
                       </div>
                     </div>
@@ -3320,15 +3366,41 @@ export default function AdminPanel({
                 )}
               </div>
 
-              {/* Stock */}
+              {/* Stock & Out of Stock Toggle */}
               <div>
-                <label className="text-xs font-bold text-zinc-700 block mb-1">Stock Quantity</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-zinc-700">Stock Quantity</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cur = editingProd.stock ?? 100
+                      const next = cur <= 0 ? 10 : 0
+                      setEditingProd({ ...editingProd, stock: next })
+                      showToast(next === 0 ? '🔒 Out of Stock enabled — click Save Changes Live' : '✅ Stock restored to 10 units')
+                    }}
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors cursor-pointer ${
+                      (editingProd.stock ?? 100) <= 0
+                        ? 'bg-red-600 text-white border-red-600 hover:bg-emerald-600 hover:border-emerald-600'
+                        : 'bg-zinc-100 text-zinc-700 border-zinc-300 hover:bg-red-600 hover:text-white hover:border-red-600'
+                    }`}
+                  >
+                    {(editingProd.stock ?? 100) <= 0 ? '🔒 Out of Stock (Click to Enable Stock)' : '🔓 Mark Out of Stock'}
+                  </button>
+                </div>
                 <input
                   type="number"
+                  min={0}
                   value={editingProd.stock ?? 100}
-                  onChange={e => setEditingProd({ ...editingProd, stock: Number(e.target.value) })}
-                  className="w-full text-xs border border-zinc-300 rounded-lg px-3 py-2 font-mono focus:border-black"
+                  onChange={e => setEditingProd({ ...editingProd, stock: Math.max(0, Number(e.target.value)) })}
+                  className={`w-full text-xs border rounded-lg px-3 py-2 font-mono focus:border-black ${
+                    (editingProd.stock ?? 100) <= 0 ? 'border-red-400 bg-red-50 text-red-700 font-bold' : 'border-zinc-300'
+                  }`}
                 />
+                {(editingProd.stock ?? 100) <= 0 && (
+                  <p className="text-[10px] text-red-600 font-bold mt-1">
+                    🔒 Storefront par yeh product Sealed Lock &amp; &quot;OUT OF STOCK&quot; dikhega.
+                  </p>
+                )}
               </div>
 
               {/* Badge */}
