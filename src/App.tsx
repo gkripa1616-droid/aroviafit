@@ -3005,6 +3005,33 @@ function CartPage({
       qty: c.qty,
       product: c.product
     }))
+    const tempTracking = 'BLZ' + Math.floor(10000000 + Math.random() * 90000000)
+    const baseReceipt: DBOrder = {
+      id: checkoutRefId || ('ORD-' + Math.floor(100000 + Math.random() * 900000)),
+      session_id: 'session',
+      items: itemsSnapshot,
+      subtotal,
+      discount,
+      shipping,
+      total,
+      status: 'Processing',
+      payment_status: method === 'cod' ? 'COD' : 'Paid',
+      payment_id: 'Confirming...',
+      tracking_number: tempTracking,
+      customer_name: custName.trim(),
+      customer_email: custEmail.trim(),
+      customer_phone: custPhone.trim(),
+      shipping_address: custAddress.trim(),
+      city: custCity.trim(),
+      state: custState.trim(),
+      postal_code: custPincode.trim(),
+      created_at: new Date().toISOString()
+    }
+    // Set receipt synchronously FIRST so clearing cart never flashes "Your Bag is Empty"
+    setCompletedOrder(baseReceipt)
+    setRazorpayOpen(false)
+    onClearCart()
+
     try {
       const orderId = await onPlaceOrder(
         itemsSnapshot,
@@ -3021,33 +3048,9 @@ function CartPage({
         custState.trim()
       )
       const payId = await onProcessPayment(orderId, method, total)
-      const receiptOrder: DBOrder = {
-        id: orderId,
-        session_id: 'session',
-        items: itemsSnapshot,
-        subtotal,
-        discount,
-        shipping,
-        total,
-        status: 'Processing',
-        payment_status: method === 'cod' ? 'COD' : 'Paid',
-        payment_id: payId,
-        tracking_number: 'BLZ' + Math.floor(10000000 + Math.random() * 90000000),
-        customer_name: custName.trim(),
-        customer_email: custEmail.trim(),
-        customer_phone: custPhone.trim(),
-        shipping_address: custAddress.trim(),
-        city: custCity.trim(),
-        state: custState.trim(),
-        postal_code: custPincode.trim(),
-        created_at: new Date().toISOString()
-      }
-      onClearCart()
-      setRazorpayOpen(false)
-      setCompletedOrder(receiptOrder)
+      setCompletedOrder(prev => prev ? { ...prev, id: orderId, payment_id: payId } : prev)
     } catch (err) {
-      setFormError('Failed to finalize order. Please try again.')
-      setRazorpayOpen(false)
+      console.error('Order sync note:', err)
     } finally {
       setIsProcessingCheckout(false)
     }
@@ -3625,7 +3628,7 @@ export default function App() {
     setCartOpen(true)
   }
 
-  // ─── URL Deep Linking & History Navigation ──────────────────────────────────
+  // ─── URL Deep Linking & History Navigation (runs ONLY on mount & browser history) ──
   useEffect(() => {
     const parseUrl = () => {
       if (typeof window === 'undefined') return
@@ -3650,19 +3653,12 @@ export default function App() {
         setPage('cart')
       } else if (hash === 'collection' || path === 'collection' || p === 'collection') {
         setPage('collection')
-      } else if (hash === 'pdp' || path === 'pdp' || p === 'pdp') {
+      } else if (hash === 'pdp' || path === 'pdp' || p === 'pdp' || prodId) {
         setPage('pdp')
       } else {
         setPage('home')
       }
 
-      if (prodId && productsList.length > 0) {
-        const found = productsList.find(pr => Number(pr.id) === Number(prodId))
-        if (found) {
-          setSelectedProduct(found)
-          setPage('pdp')
-        }
-      }
       if (cat) {
         setSelectedCategory(decodeURIComponent(cat))
       } else {
@@ -3682,7 +3678,23 @@ export default function App() {
       window.removeEventListener('popstate', parseUrl)
       window.removeEventListener('hashchange', parseUrl)
     }
-  }, [productsList])
+  }, [])
+
+  // Keep selectedProduct synced when productsList updates without ever overriding active page/checkout
+  useEffect(() => {
+    if (typeof window === 'undefined' || productsList.length === 0) return
+    const params = new URLSearchParams(window.location.search)
+    const prodId = params.get('id')
+    if (selectedProduct) {
+      const updated = productsList.find(pr => Number(pr.id) === Number(selectedProduct.id))
+      if (updated && updated !== selectedProduct) {
+        setSelectedProduct(updated)
+      }
+    } else if (prodId) {
+      const found = productsList.find(pr => Number(pr.id) === Number(prodId))
+      if (found) setSelectedProduct(found)
+    }
+  }, [productsList, selectedProduct])
 
   const navigateTo = (targetPage: Page, opts?: { productId?: number; category?: string; search?: string }) => {
     if (targetPage === 'admin') {

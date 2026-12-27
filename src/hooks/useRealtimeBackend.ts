@@ -540,13 +540,16 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
                   : (safeLocalVariants && safeLocalVariants.length > 0 ? safeLocalVariants : undefined)
             })
           })
-          setProducts(authoritative)
-          saveStoredProducts(authoritative)
+          if (JSON.stringify(authoritative) !== JSON.stringify(productsRef.current)) {
+            productsRef.current = authoritative
+            setProducts(authoritative)
+            saveStoredProducts(authoritative)
+          }
         } else {
           const errMsg = getLastSupabaseError() || 'Supabase sync error'
           setSyncError(errMsg)
         }
-        if (dbCats !== null) {
+        if (dbCats !== null && JSON.stringify(dbCats) !== JSON.stringify(categoriesRef.current)) {
           categoriesRef.current = dbCats
           setCategories(dbCats)
           saveStoredCategories(dbCats)
@@ -723,10 +726,6 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     productsRef.current = decrementedProducts
     setProducts(decrementedProducts)
     saveStoredProducts(decrementedProducts)
-
-    if (configured) {
-      clearCartFromDB()
-    }
 
     return finalOrderId
   }, [configured])
