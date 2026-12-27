@@ -9,7 +9,7 @@ import {
   uploadMultipleImages,
   uploadImageToSupabase
 } from '../services/supabaseBackend'
-import { generateBlitzshipThermalLabel } from '../services/blitzshipService'
+import { generateBlitzshipThermalLabel, sendBlitzshipWebhookUpdate } from '../services/blitzshipService'
 import TrackingModal from './TrackingModal'
 import { COLOR_PALETTE_PRESETS, getColorName, getProductSelfColor, ColorVariant } from '../services/colorService'
 import { getProductSizes } from '../services/catalogData'
@@ -2816,7 +2816,11 @@ export default function AdminPanel({
                   <option value="Processing">Processing</option>
                   <option value="Packed">Packed</option>
                   <option value="Shipped">Shipped</option>
+                  <option value="In Transit">In Transit</option>
+                  <option value="Out For Delivery">Out For Delivery</option>
                   <option value="Delivered">Delivered</option>
+                  <option value="NDR / Action Required">NDR / Action Required</option>
+                  <option value="RTO">RTO</option>
                   <option value="Cancelled">Cancelled</option>
                 </select>
               </div>
@@ -2824,6 +2828,37 @@ export default function AdminPanel({
               <div className="text-xs font-bold text-zinc-500">
                 Showing {filteredOrders.length} of {orders.length} orders
               </div>
+            </div>
+
+            {/* BlitzShipz Realtime Webhook Endpoint Card */}
+            <div className="bg-zinc-900 text-white p-4 rounded-xl border border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+                    BlitzShipz Delivery Partner Webhook (Realtime Auto-Tracking)
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-300">
+                  Paste this URL in BlitzShipz Dashboard → Settings → Webhooks to auto-update order status (<code className="text-emerald-300">Manifested, Picked Up, In Transit, Out For Delivery, Delivered, NDR, RTO</code>):
+                </p>
+                <div className="font-mono text-xs bg-black/50 border border-zinc-700 rounded-lg px-3 py-1.5 text-emerald-400 select-all inline-block">
+                  {typeof window !== 'undefined' ? `${window.location.origin}/api/webhooks/blitzship` : 'https://aroviafit.com/api/webhooks/blitzship'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const webhookUrl = typeof window !== 'undefined'
+                    ? `${window.location.origin}/api/webhooks/blitzship`
+                    : 'https://aroviafit.com/api/webhooks/blitzship'
+                  navigator.clipboard.writeText(webhookUrl)
+                  showToast('✓ BlitzShipz Webhook URL copied to clipboard!')
+                }}
+                className="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-4 py-2 rounded-lg cursor-pointer transition-colors"
+              >
+                📋 Copy Webhook URL
+              </button>
             </div>
 
             {/* Orders Table */}
@@ -2859,7 +2894,16 @@ export default function AdminPanel({
                             <div className="text-[10px] text-zinc-400">{o.customer_phone || o.customer_email || 'No contact info'}</div>
                           </td>
                           <td className="p-3">
-                            <div className="font-bold text-zinc-900">₹{o.total}</div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-zinc-900">₹{o.total}</span>
+                              <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
+                                o.payment_status === 'Paid' ? 'bg-emerald-100 text-emerald-800' :
+                                o.payment_status === 'COD' ? 'bg-amber-100 text-amber-800' :
+                                'bg-zinc-100 text-zinc-600'
+                              }`}>
+                                {o.payment_status || 'Paid'}
+                              </span>
+                            </div>
                             <div className="text-[10px] text-zinc-400">{o.items?.length || 1} item(s)</div>
                           </td>
                           <td className="p-3">
@@ -2870,28 +2914,62 @@ export default function AdminPanel({
                                 showToast(`Order #${o.id?.substring(0, 6)} updated to ${e.target.value}`)
                               }}
                               className={`text-[11px] font-bold rounded px-2 py-1 border ${o.status === 'Delivered' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' :
-                                o.status === 'Shipped' ? 'bg-blue-50 border-blue-300 text-blue-800' :
+                                (o.status === 'Out For Delivery' || o.status === 'In Transit' || o.status === 'Shipped') ? 'bg-blue-50 border-blue-300 text-blue-800' :
                                   o.status === 'Packed' ? 'bg-amber-50 border-amber-300 text-amber-800' :
-                                    o.status === 'Cancelled' ? 'bg-red-50 border-red-300 text-red-800' :
+                                    (o.status === 'Cancelled' || o.status === 'RTO' || o.status?.includes('NDR')) ? 'bg-red-50 border-red-300 text-red-800' :
                                       'bg-zinc-100 border-zinc-300 text-zinc-800'
                                 }`}
                             >
                               <option value="Processing">Processing</option>
                               <option value="Packed">Packed</option>
                               <option value="Shipped">Shipped</option>
+                              <option value="In Transit">In Transit</option>
+                              <option value="Out For Delivery">Out For Delivery</option>
                               <option value="Delivered">Delivered</option>
+                              <option value="NDR / Action Required">NDR / Action Required</option>
+                              <option value="RTO">RTO</option>
                               <option value="Cancelled">Cancelled</option>
                             </select>
+                            {o.last_tracking_location && (
+                              <div className="text-[10px] text-zinc-500 mt-0.5 truncate max-w-[140px]" title={o.last_tracking_location}>
+                                📍 {o.last_tracking_location}
+                              </div>
+                            )}
                           </td>
                           <td className="p-3">
                             {o.tracking_number ? (
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-mono text-[11px] font-bold text-emerald-600">⚡ {o.tracking_number}</span>
+                              <div className="flex flex-col gap-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono text-[11px] font-bold text-emerald-600">⚡ {o.tracking_number}</span>
+                                  <button
+                                    onClick={() => setSelectedTrackOrder(o)}
+                                    className="text-[10px] text-blue-600 hover:underline font-bold cursor-pointer"
+                                  >
+                                    Track
+                                  </button>
+                                </div>
                                 <button
-                                  onClick={() => setSelectedTrackOrder(o)}
-                                  className="text-[10px] text-blue-600 hover:underline font-bold"
+                                  type="button"
+                                  onClick={async () => {
+                                    const nextSteps: Record<string, string> = {
+                                      'Processing': 'Packed',
+                                      'Packed': 'Shipped',
+                                      'Shipped': 'In Transit',
+                                      'In Transit': 'Out For Delivery',
+                                      'Out For Delivery': 'Delivered'
+                                    }
+                                    const nextStatus = nextSteps[o.status || 'Processing'] || 'In Transit'
+                                    const loc = o.city ? `${o.city} Hub` : 'Delhi NCR Hub'
+                                    const res = await sendBlitzshipWebhookUpdate(o, nextStatus, loc)
+                                    if (!res.viaWebhook) {
+                                      onUpdateOrderStatus(o.id!, nextStatus, o.payment_status, o.tracking_number)
+                                    }
+                                    showToast(`⚡ Webhook scan simulated: ${nextStatus} (${loc})`)
+                                  }}
+                                  className="text-left text-[10px] font-bold text-purple-700 hover:text-purple-900 hover:underline cursor-pointer"
+                                  title="Simulate next courier webhook scan event"
                                 >
-                                  Track
+                                  ⚡ Simulate Next Webhook Scan
                                 </button>
                               </div>
                             ) : (

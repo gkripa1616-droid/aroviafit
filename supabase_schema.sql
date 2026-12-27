@@ -103,6 +103,27 @@ ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS customer_phone TEXT DEFAULT '
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS postal_code TEXT DEFAULT '';
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS city TEXT DEFAULT '';
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS state TEXT DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS courier_name TEXT DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS tracking_url TEXT DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS last_tracking_location TEXT DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS last_tracking_update TIMESTAMP WITH TIME ZONE;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS tracking_events JSONB DEFAULT '[]'::jsonb;
+
+-- 7b. BlitzShipz Webhook Event Audit Log
+CREATE TABLE IF NOT EXISTS public.webhook_logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    provider TEXT DEFAULT 'blitzshipz',
+    event_type TEXT DEFAULT 'tracking_update',
+    awb_number TEXT DEFAULT '',
+    order_id TEXT DEFAULT '',
+    mapped_status TEXT DEFAULT '',
+    payload JSONB DEFAULT '{}'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.webhook_logs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow public access to webhook_logs" ON public.webhook_logs;
+CREATE POLICY "Allow public access to webhook_logs" ON public.webhook_logs FOR ALL USING (true) WITH CHECK (true);
 
 -- 7. Payments Table (Razorpay Realtime Integration)
 CREATE TABLE IF NOT EXISTS public.payments (

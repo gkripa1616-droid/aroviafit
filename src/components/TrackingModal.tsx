@@ -89,7 +89,11 @@ export default function TrackingModal({
               </span>
               <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                <span>Realtime API Connected</span>
+                <span>
+                  {order?.tracking_events && order.tracking_events.length > 0
+                    ? `Live Webhook Scans (${order.tracking_events.length})`
+                    : 'Realtime API Connected'}
+                </span>
               </span>
             </div>
             <h3 className="text-xl font-black text-gray-900">Shipment & AWB Live Tracking</h3>

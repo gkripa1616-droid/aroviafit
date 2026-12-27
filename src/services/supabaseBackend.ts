@@ -533,6 +533,11 @@ export interface DBOrder {
   payment_status?: string
   payment_id?: string
   tracking_number?: string
+  courier_name?: string
+  tracking_url?: string
+  last_tracking_location?: string
+  last_tracking_update?: string
+  tracking_events?: any[]
   customer_name?: string
   customer_email?: string
   customer_phone?: string
@@ -764,6 +769,11 @@ export async function fetchOrdersFromDB(): Promise<DBOrder[] | null> {
       payment_status: o.payment_status || 'Paid',
       payment_id: o.payment_id || '',
       tracking_number: o.tracking_number || '',
+      courier_name: o.courier_name || '',
+      tracking_url: o.tracking_url || '',
+      last_tracking_location: o.last_tracking_location || '',
+      last_tracking_update: o.last_tracking_update || '',
+      tracking_events: Array.isArray(o.tracking_events) ? o.tracking_events : [],
       customer_name: o.customer_name || 'Customer',
       customer_email: o.customer_email || '',
       customer_phone: o.customer_phone || '',
@@ -811,8 +821,9 @@ export async function createPaymentRecordInDB(payment: DBPayment): Promise<boole
     }
 
     if (payment.order_id) {
+      const isCod = (payment.payment_method || '').toLowerCase() === 'cod'
       await supabase.from('orders').update({
-        payment_status: 'Paid',
+        payment_status: isCod ? 'COD' : 'Paid',
         payment_id: payment.payment_id
       }).eq('id', payment.order_id)
     }

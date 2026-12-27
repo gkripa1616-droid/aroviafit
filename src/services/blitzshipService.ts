@@ -187,11 +187,12 @@ export async function trackBlitzshipShipment(
     month: 'short'
   })
 
-  // Dynamic Milestones mapped to real order state
-  const isDelivered = status.toLowerCase() === 'delivered'
-  const isOutForDelivery = status.toLowerCase() === 'in transit' || isDelivered
-  const isShipped = status.toLowerCase() === 'shipped' || isOutForDelivery
-  const isPacked = status.toLowerCase() === 'packed' || isShipped || status.toLowerCase() === 'processing' || status.toLowerCase() === 'confirmed'
+  // Dynamic Milestones mapped to real order state + incoming BlitzShipz webhook events
+  const statusLower = status.toLowerCase()
+  const isDelivered = statusLower === 'delivered'
+  const isOutForDelivery = statusLower === 'out for delivery' || statusLower === 'in transit' || isDelivered
+  const isShipped = statusLower === 'shipped' || isOutForDelivery
+  const isPacked = statusLower === 'packed' || isShipped || statusLower === 'processing' || statusLower === 'confirmed'
 
   const now = new Date()
   const d0 = new Date(now.getTime() - 24 * 3600 * 1000 * 2)
@@ -199,61 +200,100 @@ export async function trackBlitzshipShipment(
   const d2 = new Date(now.getTime() - 12 * 3600 * 1000)
   const d3 = now
 
-  const milestones: TrackingMilestone[] = [
-    {
-      status: 'ordered',
-      title: 'Order Confirmed & Payment Verified',
-      description: 'Order placed on Arovia Fit. Sent to BlitzShipz EDI gateway.',
-      location: 'Arovia Fit Online Store',
-      timestamp: d0.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-      completed: true
-    },
-    {
-      status: 'manifested',
-      title: 'BlitzShipz AWB Generated & Label Printed',
-      description: `Package manifested under AWB #${awb}. Assigned to BlitzShipz Express.`,
-      location: `${AROVIA_PICKUP_HUB.city}, ${AROVIA_PICKUP_HUB.state}`,
-      timestamp: d1.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-      completed: isPacked
-    },
-    {
-      status: 'picked_up',
-      title: 'Picked Up by Courier Partner',
-      description: 'Shipment collected from Arovia Fulfillment Center and arrived at Sorting Hub.',
-      location: 'BlitzShipz Central Sorting Hub (North Hub)',
-      timestamp: d2.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-      completed: isShipped
-    },
-    {
-      status: 'in_transit',
-      title: 'In Transit — Inter-State Air Corridor',
-      description: `Bag scanned at regional transshipment facility en route to ${destCity}.`,
-      location: 'Regional Logistics Hub',
-      timestamp: d3.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-      completed: isOutForDelivery
-    },
-    {
-      status: 'out_for_delivery',
-      title: 'Out For Delivery (Courier Rider Assigned)',
-      description: 'Your Arovia Fit package is out for delivery with our courier partner.',
-      location: destCity,
-      timestamp: isDelivered ? 'Today, 09:30 AM' : 'Expected Today by 7:00 PM',
-      completed: isDelivered
-    },
-    {
-      status: 'delivered',
-      title: 'Delivered (Proof of Delivery Recorded)',
-      description: 'Package delivered safely to recipient. Signed and acknowledged.',
-      location: destCity,
-      timestamp: isDelivered ? 'Today, 02:45 PM' : `Expected by ${estDateStr}`,
-      completed: isDelivered
-    }
-  ]
+  const webhookEvents: TrackingMilestone[] = Array.isArray(order?.tracking_events)
+    ? order.tracking_events.map((ev: any) => ({
+        status: ev.status || 'in_transit',
+        title: ev.title || `Courier Update: ${ev.raw_status || status}`,
+        description: ev.description || 'Live update received via BlitzShipz Logistics Webhook.',
+        location: ev.location || destCity,
+        timestamp: ev.timestamp
+          ? new Date(ev.timestamp).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+          : d3.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+        completed: true
+      }))
+    : []
+
+  const milestones: TrackingMilestone[] = webhookEvents.length > 0
+    ? [
+        {
+          status: 'ordered',
+          title: 'Order Confirmed & Payment Verified',
+          description: 'Order placed on Arovia Fit. Sent to BlitzShipz EDI gateway.',
+          location: 'Arovia Fit Online Store',
+          timestamp: order?.created_at
+            ? new Date(order.created_at).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : d0.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          completed: true
+        },
+        ...webhookEvents,
+        ...(!isDelivered
+          ? [
+              {
+                status: 'delivered' as const,
+                title: 'Delivered (Proof of Delivery Pending)',
+                description: 'Package will be marked Delivered once courier records proof of delivery.',
+                location: destCity,
+                timestamp: `Expected by ${estDateStr}`,
+                completed: false
+              }
+            ]
+          : [])
+      ]
+    : [
+        {
+          status: 'ordered',
+          title: 'Order Confirmed & Payment Verified',
+          description: 'Order placed on Arovia Fit. Sent to BlitzShipz EDI gateway.',
+          location: 'Arovia Fit Online Store',
+          timestamp: d0.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          completed: true
+        },
+        {
+          status: 'manifested',
+          title: 'BlitzShipz AWB Generated & Label Printed',
+          description: `Package manifested under AWB #${awb}. Assigned to BlitzShipz Express.`,
+          location: `${AROVIA_PICKUP_HUB.city}, ${AROVIA_PICKUP_HUB.state}`,
+          timestamp: d1.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          completed: isPacked
+        },
+        {
+          status: 'picked_up',
+          title: 'Picked Up by Courier Partner',
+          description: 'Shipment collected from Arovia Fulfillment Center and arrived at Sorting Hub.',
+          location: 'BlitzShipz Central Sorting Hub (North Hub)',
+          timestamp: d2.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          completed: isShipped
+        },
+        {
+          status: 'in_transit',
+          title: 'In Transit — Inter-State Air Corridor',
+          description: `Bag scanned at regional transshipment facility en route to ${destCity}.`,
+          location: order?.last_tracking_location || 'Regional Logistics Hub',
+          timestamp: d3.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          completed: isOutForDelivery
+        },
+        {
+          status: 'out_for_delivery',
+          title: 'Out For Delivery (Courier Rider Assigned)',
+          description: 'Your Arovia Fit package is out for delivery with our courier partner.',
+          location: destCity,
+          timestamp: isDelivered ? 'Today, 09:30 AM' : 'Expected Today by 7:00 PM',
+          completed: statusLower === 'out for delivery' || isDelivered
+        },
+        {
+          status: 'delivered',
+          title: 'Delivered (Proof of Delivery Recorded)',
+          description: 'Package delivered safely to recipient. Signed and acknowledged.',
+          location: destCity,
+          timestamp: isDelivered ? 'Today, 02:45 PM' : `Expected by ${estDateStr}`,
+          completed: isDelivered
+        }
+      ]
 
   return {
     awb_number: awb,
     order_id: orderId,
-    courier: 'BlitzShipz Express (Delhivery/BlueDart Air)',
+    courier: order?.courier_name || 'BlitzShipz Express (Delhivery/BlueDart Air)',
     current_status: status,
     status_code: status.toUpperCase(),
     estimated_delivery: estDateStr,
@@ -261,9 +301,42 @@ export async function trackBlitzshipShipment(
     destination_city: destCity,
     origin_city: `${AROVIA_PICKUP_HUB.city}, ${AROVIA_PICKUP_HUB.state}`,
     milestones,
-    last_updated: new Date().toLocaleTimeString(),
+    last_updated: order?.last_tracking_update
+      ? new Date(order.last_tracking_update).toLocaleTimeString()
+      : new Date().toLocaleTimeString(),
     is_delivered: isDelivered
   }
+}
+
+/**
+ * Triggers the Netlify BlitzShipz Webhook endpoint (used by Admin "Test Live Webhook")
+ */
+export async function sendBlitzshipWebhookUpdate(
+  order: DBOrder,
+  status: string,
+  location = 'Delhi NCR Sorting Hub'
+): Promise<{ ok: boolean; viaWebhook: boolean; message: string }> {
+  try {
+    const res = await fetch('/api/webhooks/blitzship', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        awb_number: order.tracking_number,
+        order_id: order.id,
+        status,
+        location,
+        courier_name: order.courier_name || 'BlitzShipz Express',
+        remarks: `Live courier scan: ${status} at ${location}`,
+        timestamp: new Date().toISOString()
+      })
+    })
+    if (res.ok) {
+      return { ok: true, viaWebhook: true, message: `Webhook processed: ${status} (${location})` }
+    }
+  } catch {
+    // Local vite dev fallback (Netlify functions run in production / netlify dev)
+  }
+  return { ok: false, viaWebhook: false, message: 'Netlify function not active on local Vite — updated order status directly' }
 }
 
 /**

@@ -3003,7 +3003,15 @@ function CartPage({
       size: c.size,
       color: c.color,
       qty: c.qty,
-      product: c.product
+      product: {
+        id: c.product.id,
+        name: c.product.name,
+        price: c.product.price,
+        mrp: c.product.mrp,
+        imgId: c.product.imgId,
+        category: c.product.category,
+        subCategory: c.product.subCategory || ''
+      }
     }))
     const tempTracking = 'BLZ' + Math.floor(10000000 + Math.random() * 90000000)
     const baseReceipt: DBOrder = {
