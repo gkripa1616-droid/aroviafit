@@ -3014,6 +3014,35 @@ export default function AdminPanel({
         {/* ========================================================================= */}
         {activeTab === 'payments' && (
           <div className="space-y-4">
+            <div className="bg-zinc-900 text-white p-4 rounded-xl border border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-blue-300">
+                    Razorpay Live Webhook Endpoint
+                  </span>
+                </div>
+                <p className="text-[11px] text-zinc-300">
+                  Paste in Razorpay Dashboard → Account &amp; Settings → Webhooks (`payment.captured`, `order.paid`, `payment.failed`, `refund.created`):
+                </p>
+                <div className="font-mono text-xs bg-black/50 border border-zinc-700 rounded-lg px-3 py-1.5 text-blue-300 select-all inline-block">
+                  {typeof window !== 'undefined' ? `${window.location.origin}/api/webhooks/razorpay` : 'https://aroviafit.com/api/webhooks/razorpay'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const url = typeof window !== 'undefined'
+                    ? `${window.location.origin}/api/webhooks/razorpay`
+                    : 'https://aroviafit.com/api/webhooks/razorpay'
+                  navigator.clipboard.writeText(url)
+                  showToast('✓ Razorpay Webhook URL copied!')
+                }}
+                className="shrink-0 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-4 py-2 rounded-lg cursor-pointer transition-colors"
+              >
+                📋 Copy Webhook URL
+              </button>
+            </div>
             <div className="bg-white rounded-xl border border-zinc-200 shadow-xs overflow-hidden">
               <div className="p-4 border-b border-zinc-100 flex items-center justify-between">
                 <h3 className="font-extrabold text-sm text-zinc-900">💳 Razorpay Realtime Payments Stream</h3>

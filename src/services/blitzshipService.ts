@@ -7,6 +7,9 @@ export const BLITZSHIPZ_API_KEY =
 export const BLITZSHIPZ_BASE_URL =
   import.meta.env.VITE_BLITZSHIPZ_BASE_URL || 'https://api.blitzshipz.com/v1'
 
+export const BLITZSHIPZ_WEBHOOK_URL =
+  import.meta.env.VITE_BLITZSHIPZ_WEBHOOK_URL || 'https://aroviafit.com/api/webhooks/blitzship'
+
 export interface BlitzshipBookingResult {
   success: boolean
   awb_number: string

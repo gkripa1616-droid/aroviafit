@@ -4,6 +4,12 @@ import { DBProduct, DBReview, DBOrder, DBPayment, DBCategory } from './services/
 import { LIVE_PRODUCTS, getProductSizes } from './services/catalogData'
 import { getColorName, getProductSelfColor } from './services/colorService'
 import type { ColorVariant } from './services/colorService'
+import {
+  RAZORPAY_KEY_ID,
+  loadRazorpayCheckoutScript,
+  createRazorpayServerOrder,
+  verifyRazorpayServerPayment
+} from './services/razorpayService'
 
 const AdminPanel = lazy(() => import('./components/AdminPanel'))
 const SizeGuideModal = lazy(() => import('./components/SizeGuideModal'))
@@ -2897,7 +2903,7 @@ function CartPage({
     city?: string,
     state?: string
   ) => Promise<string>
-  onProcessPayment: (orderId: string, method: string, amount: number) => Promise<string>
+  onProcessPayment: (orderId: string, method: string, amount: number, realPaymentId?: string) => Promise<string>
   onContinueShopping: () => void
   onTrackOrder?: (order: DBOrder) => void
 }) {
@@ -2906,6 +2912,7 @@ function CartPage({
   const [coupon, setCoupon] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null)
   const [couponMsg, setCouponMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [paymentMode, setPaymentMode] = useState<'online' | 'cod'>('online')
 
   const shipping = appliedCoupon === 'FREESHIP' || subtotal >= 999 ? 0 : 99
 
@@ -2961,8 +2968,9 @@ function CartPage({
     }
   }
 
-  const handleStartCheckout = (e: React.FormEvent) => {
+  const handleStartCheckout = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isProcessingCheckout) return
     if (hasOutOfStockItem) {
       setFormError('One or more items in your bag are Out of Stock. Please remove them to continue.')
       return
@@ -2989,12 +2997,79 @@ function CartPage({
       localStorage.setItem('arovia_cust_state', custState.trim())
       localStorage.setItem('arovia_cust_pincode', custPincode.trim())
     } catch {}
-    setCheckoutRefId('CHK-' + Math.floor(100000 + Math.random() * 900000))
+    const refId = 'CHK-' + Math.floor(100000 + Math.random() * 900000)
+    setCheckoutRefId(refId)
+
+    if (paymentMode === 'cod') {
+      await handlePaymentSuccess('cod', 'cod_' + Date.now())
+      return
+    }
+
+    setIsProcessingCheckout(true)
+    try {
+      const [scriptLoaded, serverOrder] = await Promise.all([
+        loadRazorpayCheckoutScript(),
+        createRazorpayServerOrder({
+          amount_inr: Math.max(1, total),
+          receipt: refId,
+          customer_name: custName.trim(),
+          customer_email: custEmail.trim(),
+          customer_phone: custPhone.trim()
+        })
+      ])
+
+      const RazorpayCtor = typeof window !== 'undefined' ? (window as any).Razorpay : null
+      if (scriptLoaded && RazorpayCtor) {
+        const options: any = {
+          key: serverOrder.key_id || RAZORPAY_KEY_ID,
+          amount: serverOrder.amount || Math.round(Math.max(1, total) * 100),
+          currency: 'INR',
+          name: 'Arovia Fit',
+          description: `Arovia Fit Order (${cart.reduce((a, b) => a + b.qty, 0)} items)`,
+          prefill: {
+            name: custName.trim(),
+            email: custEmail.trim(),
+            contact: custPhone.trim()
+          },
+          notes: {
+            address: `${custAddress.trim()}, ${custCity.trim()}, ${custState.trim()} - ${custPincode.trim()}`
+          },
+          theme: { color: '#0c2340' },
+          handler: async (response: any) => {
+            const verified = await verifyRazorpayServerPayment({
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_signature: response.razorpay_signature
+            })
+            await handlePaymentSuccess(verified.method || 'razorpay', response.razorpay_payment_id)
+          },
+          modal: {
+            ondismiss: () => {
+              setIsProcessingCheckout(false)
+            }
+          }
+        }
+        if (serverOrder.ok && serverOrder.order_id) {
+          options.order_id = serverOrder.order_id
+        }
+        const rzp = new RazorpayCtor(options)
+        rzp.on('payment.failed', (resp: any) => {
+          setIsProcessingCheckout(false)
+          setFormError(resp?.error?.description || 'Payment failed. Please try again or use Cash on Delivery.')
+        })
+        rzp.open()
+        return
+      }
+    } catch (err) {
+      console.error('Razorpay init fallback:', err)
+    }
+
+    // Fallback to in-app checkout modal only if Razorpay script is blocked/offline
+    setIsProcessingCheckout(false)
     setRazorpayOpen(true)
   }
 
-  const handlePaymentSuccess = async (method: string) => {
-    if (isProcessingCheckout) return
+  const handlePaymentSuccess = async (method: string, realPaymentId?: string) => {
     setIsProcessingCheckout(true)
     const itemsSnapshot = cart.map(c => ({
       productId: c.product.id,
@@ -3024,7 +3099,7 @@ function CartPage({
       total,
       status: 'Processing',
       payment_status: method === 'cod' ? 'COD' : 'Paid',
-      payment_id: 'Confirming...',
+      payment_id: realPaymentId || 'Confirming...',
       tracking_number: tempTracking,
       customer_name: custName.trim(),
       customer_email: custEmail.trim(),
@@ -3055,7 +3130,7 @@ function CartPage({
         custCity.trim(),
         custState.trim()
       )
-      const payId = await onProcessPayment(orderId, method, total)
+      const payId = await onProcessPayment(orderId, method, total, realPaymentId)
       setCompletedOrder(prev => prev ? { ...prev, id: orderId, payment_id: payId } : prev)
     } catch (err) {
       console.error('Order sync note:', err)
@@ -3306,13 +3381,49 @@ function CartPage({
               </div>
             </div>
 
+            {/* Payment Method Selector */}
+            <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+              <button
+                type="button"
+                onClick={() => setPaymentMode('online')}
+                className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                  paymentMode === 'online'
+                    ? 'border-[#0c2340] bg-blue-50/70 text-[#0c2340] font-bold'
+                    : 'border-gray-200 text-gray-600 hover:border-gray-300'
+                }`}
+              >
+                <div>💳 Pay Online</div>
+                <div className="text-[10px] font-normal text-gray-500">UPI • Card • Netbanking</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentMode('cod')}
+                className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                  paymentMode === 'cod'
+                    ? 'border-black bg-amber-50 text-black font-bold'
+                    : 'border-gray-200 text-gray-600 hover:border-gray-300'
+                }`}
+              >
+                <div>📦 Cash on Delivery</div>
+                <div className="text-[10px] font-normal text-gray-500">Pay at doorstep</div>
+              </button>
+            </div>
+
             <button
               type="submit"
               form="checkout-form"
               disabled={hasOutOfStockItem || isProcessingCheckout}
               className="w-full bg-[#0c2340] hover:bg-[#07192e] text-white text-xs font-bold tracking-[0.15em] py-4 rounded transition-colors shadow-md flex items-center justify-center gap-2 disabled:bg-zinc-300 disabled:text-zinc-500 disabled:cursor-not-allowed cursor-pointer"
             >
-              <span>{hasOutOfStockItem ? 'REMOVE OUT OF STOCK ITEMS' : isProcessingCheckout ? 'PROCESSING...' : 'PAY VIA RAZORPAY'}</span>
+              <span>
+                {hasOutOfStockItem
+                  ? 'REMOVE OUT OF STOCK ITEMS'
+                  : isProcessingCheckout
+                  ? 'OPENING RAZORPAY...'
+                  : paymentMode === 'cod'
+                  ? `PLACE COD ORDER (₹${total.toLocaleString()})`
+                  : `PAY ₹${total.toLocaleString()} VIA RAZORPAY`}
+              </span>
               <span>🔒</span>
             </button>
 

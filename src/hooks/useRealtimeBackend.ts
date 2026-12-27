@@ -733,21 +733,29 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
   const processRazorpayPayment = useCallback(async (
     orderId: string,
     paymentMethod: string,
-    amount: number
+    amount: number,
+    realPaymentId?: string
   ) => {
-    const paymentId = 'pay_' + Math.random().toString(36).substring(2, 12) + Math.random().toString(36).substring(2, 6)
-    
+    const isCod = paymentMethod.toLowerCase() === 'cod'
+    const paymentId = realPaymentId || (
+      isCod
+        ? 'cod_' + Math.random().toString(36).substring(2, 10)
+        : 'pay_' + Math.random().toString(36).substring(2, 12) + Math.random().toString(36).substring(2, 6)
+    )
+    const payStatus = isCod ? 'pending' : 'captured'
+    const orderPayStatus = isCod ? 'COD' : 'Paid'
+
     const mockPayment: DBPayment = {
       id: 'pay_rec_' + Math.random().toString(36).substring(2, 8),
       order_id: orderId,
       payment_id: paymentId,
       payment_method: paymentMethod,
       amount,
-      status: 'captured',
+      status: payStatus,
       created_at: new Date().toISOString()
     }
     setPayments(prev => [mockPayment, ...prev])
-    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, payment_status: 'Paid', payment_id: paymentId } : o))
+    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, payment_status: orderPayStatus, payment_id: paymentId } : o))
 
     if (configured) {
       await createPaymentRecordInDB({
@@ -755,11 +763,11 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
         payment_id: paymentId,
         payment_method: paymentMethod,
         amount,
-        status: 'captured'
+        status: payStatus
       })
     }
 
-    logActivity(`Razorpay Payment Captured: ${paymentId} (${paymentMethod.toUpperCase()})`)
+    logActivity(`Razorpay Payment ${isCod ? 'COD' : 'Captured'}: ${paymentId} (${paymentMethod.toUpperCase()})`)
     return paymentId
   }, [configured])
 

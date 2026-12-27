@@ -13,6 +13,24 @@
   force = true
 
 [[redirects]]
+  from = "/api/webhooks/razorpay"
+  to = "/.netlify/functions/razorpay-webhook"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/razorpay/create-order"
+  to = "/.netlify/functions/razorpay-create-order"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/razorpay/verify-payment"
+  to = "/.netlify/functions/razorpay-verify-payment"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
