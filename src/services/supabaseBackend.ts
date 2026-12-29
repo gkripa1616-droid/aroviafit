@@ -788,12 +788,19 @@ export async function fetchOrdersFromDB(): Promise<DBOrder[] | null> {
   }
 }
 
-export async function updateOrderStatusInDB(orderId: string, status: string, paymentStatus?: string, trackingNumber?: string): Promise<boolean> {
+export async function updateOrderStatusInDB(
+  orderId: string,
+  status: string,
+  paymentStatus?: string,
+  trackingNumber?: string,
+  paymentId?: string
+): Promise<boolean> {
   if (!isSupabaseConfigured() || !supabase) return false
   try {
     const updateObj: any = { status }
     if (paymentStatus) updateObj.payment_status = paymentStatus
     if (trackingNumber) updateObj.tracking_number = trackingNumber
+    if (paymentId) updateObj.payment_id = paymentId
     const { error } = await supabase.from('orders').update(updateObj).eq('id', orderId)
     return !error
   } catch {

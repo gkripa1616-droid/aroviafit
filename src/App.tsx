@@ -10,6 +10,7 @@ import {
   createRazorpayServerOrder,
   verifyRazorpayServerPayment
 } from './services/razorpayService'
+import { generateCustomerOrderNumber, getOrderDisplayNumber } from './services/blitzshipService'
 
 const AdminPanel = lazy(() => import('./components/AdminPanel'))
 const SizeGuideModal = lazy(() => import('./components/SizeGuideModal'))
@@ -1220,7 +1221,7 @@ function OrderInvoiceReceipt({
           <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded uppercase">
             {order.payment_status || 'PAID'}
           </span>
-          <p className="text-xs font-bold mt-1">Order #{order.id?.substring(0, 8)}</p>
+          <p className="text-xs font-bold mt-1">Order #{getOrderDisplayNumber(order)}</p>
           <p className="text-[10px] text-gray-400">{new Date(order.created_at || Date.now()).toLocaleDateString()}</p>
         </div>
       </div>
@@ -2902,7 +2903,9 @@ function CartPage({
     postalCode?: string,
     city?: string,
     state?: string,
-    paymentMode?: 'Prepaid' | 'COD'
+    paymentMode?: 'Prepaid' | 'COD',
+    paymentId?: string,
+    onTrackingSynced?: (trackingNumber: string) => void
   ) => Promise<string>
   onProcessPayment: (orderId: string, method: string, amount: number, realPaymentId?: string) => Promise<string>
   onContinueShopping: () => void
@@ -2915,7 +2918,8 @@ function CartPage({
   const [couponMsg, setCouponMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [paymentMode, setPaymentMode] = useState<'online' | 'cod'>('online')
 
-  const shipping = appliedCoupon === 'FREESHIP' || subtotal >= 999 ? 0 : 99
+  const isTestOnlyCart = cart.length > 0 && cart.every(i => i.product.price <= 5 || (i.product.name || '').toLowerCase().includes('demo test'))
+  const shipping = isTestOnlyCart || appliedCoupon === 'FREESHIP' || subtotal >= 999 ? 0 : 99
 
   // Customer Checkout Details (clean placeholders, persisted optionally in localStorage)
   const [custName, setCustName] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('arovia_cust_name') || '' : ''))
@@ -2969,23 +2973,34 @@ function CartPage({
     }
   }
 
+  const showCheckoutError = (msg: string) => {
+    setFormError(msg)
+    if (typeof document !== 'undefined') {
+      document.getElementById('checkout-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }
+
   const handleStartCheckout = async (e: React.FormEvent) => {
     e.preventDefault()
     if (isProcessingCheckout) return
     if (hasOutOfStockItem) {
-      setFormError('One or more items in your bag are Out of Stock. Please remove them to continue.')
+      showCheckoutError('One or more items in your bag are Out of Stock. Please remove them to continue.')
       return
     }
     if (!custName.trim() || !custEmail.trim() || !custAddress.trim() || !custCity.trim() || !custState.trim()) {
-      setFormError('Please fill in all mandatory delivery address fields (Name, Email, Address, City, State).')
+      showCheckoutError('Please fill in all mandatory delivery address fields (Name, Email, Address, City, State).')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(custEmail.trim())) {
+      showCheckoutError('Please enter a valid email address.')
       return
     }
     if (!/^\d{10}$/.test(custPhone.trim())) {
-      setFormError('Please enter a valid 10-digit mobile number.')
+      showCheckoutError('Please enter a valid 10-digit mobile number.')
       return
     }
     if (!/^\d{6}$/.test(custPincode.trim())) {
-      setFormError('Please enter a valid 6-digit Indian PIN code.')
+      showCheckoutError('Please enter a valid 6-digit Indian PIN code.')
       return
     }
     setFormError('')
@@ -2998,11 +3013,11 @@ function CartPage({
       localStorage.setItem('arovia_cust_state', custState.trim())
       localStorage.setItem('arovia_cust_pincode', custPincode.trim())
     } catch {}
-    const refId = 'CHK-' + Math.floor(100000 + Math.random() * 900000)
+    const refId = generateCustomerOrderNumber(custName)
     setCheckoutRefId(refId)
 
     if (paymentMode === 'cod') {
-      await handlePaymentSuccess('cod', 'cod_' + Date.now())
+      await handlePaymentSuccess('cod', 'cod_' + Date.now(), refId)
       return
     }
 
@@ -3026,13 +3041,14 @@ function CartPage({
           amount: serverOrder.amount || Math.round(Math.max(1, total) * 100),
           currency: 'INR',
           name: 'Arovia Fit',
-          description: `Arovia Fit Order (${cart.reduce((a, b) => a + b.qty, 0)} items)`,
+          description: `Order #${refId} (${cart.reduce((a, b) => a + b.qty, 0)} items)`,
           prefill: {
             name: custName.trim(),
             email: custEmail.trim(),
             contact: custPhone.trim()
           },
           notes: {
+            order_number: refId,
             address: `${custAddress.trim()}, ${custCity.trim()}, ${custState.trim()} - ${custPincode.trim()}`
           },
           theme: { color: '#0c2340' },
@@ -3042,7 +3058,7 @@ function CartPage({
               razorpay_order_id: response.razorpay_order_id,
               razorpay_signature: response.razorpay_signature
             })
-            await handlePaymentSuccess(verified.method || 'razorpay', response.razorpay_payment_id)
+            await handlePaymentSuccess(verified.method || 'razorpay', response.razorpay_payment_id, refId)
           },
           modal: {
             ondismiss: () => {
@@ -3070,9 +3086,11 @@ function CartPage({
     setRazorpayOpen(true)
   }
 
-  const handlePaymentSuccess = async (method: string, realPaymentId?: string) => {
+  const handlePaymentSuccess = async (method: string, realPaymentId?: string, orderRefOverride?: string) => {
     setIsProcessingCheckout(true)
-    const itemsSnapshot = cart.map(c => ({
+    const activeOrderRef = orderRefOverride || checkoutRefId || generateCustomerOrderNumber(custName)
+    const itemsSnapshot = cart.map((c, idx) => ({
+      ...(idx === 0 ? { orderNumber: activeOrderRef } : {}),
       productId: c.product.id,
       name: c.product.name,
       price: c.product.price,
@@ -3089,9 +3107,8 @@ function CartPage({
         subCategory: c.product.subCategory || ''
       }
     }))
-    const tempTracking = 'BLZ' + Math.floor(10000000 + Math.random() * 90000000)
     const baseReceipt: DBOrder = {
-      id: checkoutRefId || ('ORD-' + Math.floor(100000 + Math.random() * 900000)),
+      id: activeOrderRef,
       session_id: 'session',
       items: itemsSnapshot,
       subtotal,
@@ -3101,7 +3118,7 @@ function CartPage({
       status: 'Processing',
       payment_status: method === 'cod' ? 'COD' : 'Paid',
       payment_id: realPaymentId || 'Confirming...',
-      tracking_number: tempTracking,
+      tracking_number: 'Syncing with BlitzShipz...',
       customer_name: custName.trim(),
       customer_email: custEmail.trim(),
       customer_phone: custPhone.trim(),
@@ -3130,7 +3147,11 @@ function CartPage({
         custPincode.trim(),
         custCity.trim(),
         custState.trim(),
-        method === 'cod' ? 'COD' : 'Prepaid'
+        method === 'cod' ? 'COD' : 'Prepaid',
+        realPaymentId,
+        (syncedTracking) => {
+          setCompletedOrder(prev => prev ? { ...prev, tracking_number: syncedTracking } : prev)
+        }
       )
       const payId = await onProcessPayment(orderId, method, total, realPaymentId)
       setCompletedOrder(prev => prev ? { ...prev, id: orderId, payment_id: payId } : prev)
@@ -3220,7 +3241,7 @@ function CartPage({
           </div>
 
           {/* Delivery Details Form */}
-          <form id="checkout-form" onSubmit={handleStartCheckout} className="border border-gray-200 rounded-lg p-6 bg-white space-y-4">
+          <form id="checkout-form" noValidate onSubmit={handleStartCheckout} className="border border-gray-200 rounded-lg p-6 bg-white space-y-4">
             <h3 className="font-bold text-sm border-b border-gray-100 pb-3">Delivery & Shipping Address</h3>
 
             {formError && (
@@ -3410,6 +3431,12 @@ function CartPage({
                 <div className="text-[10px] font-normal text-gray-500">Pay at doorstep</div>
               </button>
             </div>
+
+            {formError && (
+              <p className="text-xs text-red-600 bg-red-50 p-2.5 rounded border border-red-200 font-medium">
+                {formError}
+              </p>
+            )}
 
             <button
               type="submit"
@@ -3912,114 +3939,6 @@ export default function App() {
         onTrackOpen={() => handleOpenTracker()}
       />
       )}
-
-      {/* Floating 1-Click Sync/Export to GitHub Button for instant real catalog capture */}
-      <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2">
-        <button
-          onClick={async () => {
-            // Read directly from IndexedDB to capture full 100% resolution photos
-            let prodsToExport = dbProducts
-            try {
-              if (window.indexedDB) {
-                const db: IDBDatabase = await new Promise((resolve, reject) => {
-                  const req = window.indexedDB.open('arovia_fit_idb', 1)
-                  req.onsuccess = () => resolve(req.result)
-                  req.onerror = () => reject(req.error)
-                })
-                const idbProds: any[] = await new Promise((resolve, reject) => {
-                  const tx = db.transaction('products', 'readonly')
-                  const store = tx.objectStore('products')
-                  const req = store.getAll()
-                  req.onsuccess = () => resolve(req.result || [])
-                  req.onerror = () => reject(req.error)
-                })
-                if (idbProds && idbProds.length > 0) {
-                  prodsToExport = idbProds
-                }
-              }
-            } catch (err) {
-              console.warn('IDB export fallback to dbProducts:', err)
-            }
-
-            const dataToExport = {
-              products: prodsToExport,
-              categories: categories
-            }
-
-            // 1. Send directly to local Vite dev server endpoint to write files
-            let apiSynced = false
-            try {
-              const res = await fetch('/api/sync-catalog', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(dataToExport)
-              })
-              if (res.ok) {
-                apiSynced = true
-              }
-            } catch (err) {
-              console.warn('Vite sync endpoint unavailable:', err)
-            }
-
-            // 2. Also download backup json
-            const blob = new Blob([JSON.stringify(dataToExport, null, 2)], { type: 'application/json' })
-            const url = URL.createObjectURL(blob)
-            const a = document.createElement('a')
-            a.href = url
-            a.download = 'live_catalog.json'
-            a.click()
-            URL.revokeObjectURL(url)
-
-            if (apiSynced) {
-              showToast(`🚀 Synced ${dataToExport.products.length} products & ${dataToExport.categories.length} categories to project files! Ready to commit and push!`)
-            } else {
-              showToast('📥 live_catalog.json downloaded! (Replace live_catalog.json in project)')
-            }
-          }}
-          className="bg-black hover:bg-zinc-800 text-white text-xs font-bold px-3.5 py-2 rounded-full shadow-2xl border border-white/20 flex items-center gap-2 cursor-pointer transition-transform active:scale-95"
-          title="Sync all local products & categories to project code files"
-        >
-          <span>🚀 1-Click Sync Real Data</span>
-        </button>
-
-        <label
-          className="bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 hover:text-white text-xs font-medium px-3 py-2 rounded-full shadow-xl border border-zinc-700/60 flex items-center gap-1.5 cursor-pointer transition-colors"
-          title="Import an existing live_catalog.json"
-        >
-          <span>📂 Import JSON</span>
-          <input
-            type="file"
-            accept=".json"
-            className="hidden"
-            onChange={async (e) => {
-              const file = e.target.files?.[0]
-              if (!file) return
-              try {
-                const text = await file.text()
-                const data = JSON.parse(text)
-                if (data && Array.isArray(data.products)) {
-                  // Save to IDB & memory
-                  await bulkSaveProducts(data.products)
-                  if (Array.isArray(data.categories)) {
-                    await bulkSaveCategories(data.categories)
-                  }
-                  // Also write to project files if on localhost
-                  try {
-                    await fetch('/api/sync-catalog', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify(data)
-                    })
-                  } catch (err) {}
-                  showToast(`✅ Successfully imported ${data.products.length} products & ${data.categories?.length || 0} categories!`)
-                }
-              } catch (err: any) {
-                showToast(`❌ Failed to import catalog: ${err.message}`)
-              }
-            }}
-          />
-        </label>
-      </div>
 
       {/* Main View Container */}
       <main className={page === 'admin' ? 'flex-1' : 'flex-1 pt-16'}>

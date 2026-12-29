@@ -661,7 +661,9 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     postalCode?: string,
     city?: string,
     state?: string,
-    paymentMode: 'Prepaid' | 'COD' = 'Prepaid'
+    paymentMode: 'Prepaid' | 'COD' = 'Prepaid',
+    paymentId?: string,
+    onTrackingSynced?: (trackingNumber: string) => void
   ) => {
     const sessionId = getOrCreateSessionId()
     const resolvedPaymentStatus = paymentMode === 'COD' ? 'COD' : 'Paid'
@@ -672,6 +674,9 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
       discount,
       shipping,
       total,
+      status: 'Processing',
+      payment_status: resolvedPaymentStatus,
+      payment_id: paymentId || '',
       customer_name: customerName || 'Guest Customer',
       customer_email: customerEmail || 'customer@aroviafit.com',
       customer_phone: customerPhone || '',
@@ -694,7 +699,7 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
       total,
       status: 'Processing',
       payment_status: resolvedPaymentStatus,
-      payment_id: 'pay_' + Math.random().toString(36).substring(2, 12),
+      payment_id: paymentId || ('pay_' + Math.random().toString(36).substring(2, 12)),
       tracking_number: initialAwb,
       customer_name: customerName || 'Guest Customer',
       customer_email: customerEmail || 'customer@aroviafit.com',
@@ -712,8 +717,9 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
       if (booking && booking.awb_number) {
         setOrders(prev => prev.map(o => o.id === finalOrderId ? { ...o, tracking_number: booking.awb_number } : o))
         if (configured) {
-          updateOrderStatusInDB(finalOrderId, 'Processing', resolvedPaymentStatus, booking.awb_number)
+          updateOrderStatusInDB(finalOrderId, 'Processing', resolvedPaymentStatus, booking.awb_number, paymentId)
         }
+        if (onTrackingSynced) onTrackingSynced(booking.awb_number)
         logActivity(`BlitzShipz Order Synced (${booking.is_live_api ? 'LIVE' : 'LOCAL'}): Ref #${booking.awb_number}`)
       }
     })
@@ -769,6 +775,7 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
         amount,
         status: payStatus
       })
+      await updateOrderStatusInDB(orderId, 'Processing', orderPayStatus, undefined, paymentId)
     }
 
     logActivity(`Razorpay Payment ${isCod ? 'COD' : 'Captured'}: ${paymentId} (${paymentMethod.toUpperCase()})`)

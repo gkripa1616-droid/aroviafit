@@ -13,6 +13,31 @@ export const BLITZSHIPZ_WAREHOUSE_NAME = 'USR01459 - AROVIAFIT'
 export const BLITZSHIPZ_SELLER_NAME = 'Soojal Gupta'
 export const BLITZSHIPZ_SELLER_ADDRESS = 'mumbai'
 
+/**
+ * Generates a unique order reference number tagged with the buyer's name (e.g. ARV-EKANSH-4821)
+ */
+export function generateCustomerOrderNumber(customerName?: string): string {
+  const first =
+    String(customerName || 'GUEST')
+      .trim()
+      .split(/\s+/)[0]
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .toUpperCase()
+      .slice(0, 8) || 'GUEST'
+  const uniq = String(Math.floor(1000 + Math.random() * 9000))
+  return `ARV-${first}-${uniq}`
+}
+
+/**
+ * Returns the customer-named order number if embedded, falling back cleanly to order.id
+ */
+export function getOrderDisplayNumber(order?: Pick<DBOrder, 'id' | 'items'> | null): string {
+  if (!order) return 'ORD-NEW'
+  const embedded = Array.isArray(order.items) ? order.items[0]?.orderNumber : ''
+  if (embedded && String(embedded).trim()) return String(embedded).trim()
+  return order.id ? order.id.substring(0, 8).toUpperCase() : 'ORD-NEW'
+}
+
 export interface BlitzshipBookingResult {
   success: boolean
   is_live_api?: boolean
@@ -137,7 +162,7 @@ export async function bookBlitzshipShipment(order: DBOrder): Promise<BlitzshipBo
     dropAlternative_mobile: cleanMobile,
     dropPincode: cleanPincode,
     dropLandmark: '',
-    referenceNumber: String(order.id || `ORD-${Date.now()}`),
+    referenceNumber: getOrderDisplayNumber(order) || String(order.id || `ORD-${Date.now()}`),
     totalTaxes: 0,
     totalAmount: Math.max(1, Math.round(Number(order.total || 999))),
     fragile: false,

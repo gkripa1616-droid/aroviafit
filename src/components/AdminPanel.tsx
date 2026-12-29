@@ -14,7 +14,8 @@ import {
   sendBlitzshipWebhookUpdate,
   generateBlitzshipAwb,
   createBlitzshipReverseOrder,
-  openBlitzshipOfficialPdf
+  openBlitzshipOfficialPdf,
+  getOrderDisplayNumber
 } from '../services/blitzshipService'
 import TrackingModal from './TrackingModal'
 import { COLOR_PALETTE_PRESETS, getColorName, getProductSelfColor, ColorVariant } from '../services/colorService'
@@ -2897,7 +2898,7 @@ export default function AdminPanel({
                       filteredOrders.map(o => (
                         <tr key={o.id} className="hover:bg-zinc-50/80 transition-colors">
                           <td className="p-3">
-                            <div className="font-mono font-bold text-zinc-900">#{o.id?.substring(0, 8)}</div>
+                            <div className="font-mono font-bold text-zinc-900">#{getOrderDisplayNumber(o)}</div>
                             <div className="text-[10px] text-zinc-400">{o.created_at ? new Date(o.created_at).toLocaleDateString() : 'Today'}</div>
                           </td>
                           <td className="p-3">
@@ -5048,7 +5049,7 @@ export default function AdminPanel({
           <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 border border-zinc-200">
             <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
               <div>
-                <h3 className="font-extrabold text-base text-zinc-900">Order #{selectedOrderDetails.id?.substring(0, 8)}</h3>
+                <h3 className="font-extrabold text-base text-zinc-900">Order #{getOrderDisplayNumber(selectedOrderDetails)}</h3>
                 <p className="text-xs text-zinc-400">Placed on {selectedOrderDetails.created_at ? new Date(selectedOrderDetails.created_at).toLocaleString() : 'Today'}</p>
               </div>
               <button onClick={() => setSelectedOrderDetails(null)} className="text-zinc-400 font-bold">✕</button>
@@ -5133,7 +5134,7 @@ export default function AdminPanel({
                       try {
                         const res = await generateBlitzshipAwb({
                           orderId: isCxOrder ? trk : undefined,
-                          referenceNumber: !isCxOrder ? selectedOrderDetails.id : undefined,
+                          referenceNumber: !isCxOrder ? getOrderDisplayNumber(selectedOrderDetails) : undefined,
                           vendorCode: awbVendorCode || 'DL',
                           weight: Number(awbWeightKg) || 0.5,
                           amount: Number(awbFreightAmount) || 60
@@ -5174,7 +5175,7 @@ export default function AdminPanel({
                       try {
                         const res = await createBlitzshipReverseOrder({
                           orderId: isCxOrder ? trk : undefined,
-                          referenceNumber: !isCxOrder ? selectedOrderDetails.id : undefined,
+                          referenceNumber: !isCxOrder ? getOrderDisplayNumber(selectedOrderDetails) : undefined,
                           reason: reverseReasonInput || 'Customer requested return'
                         })
                         if (res.ok) {
