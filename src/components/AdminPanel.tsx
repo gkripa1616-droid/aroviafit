@@ -9,7 +9,13 @@ import {
   uploadMultipleImages,
   uploadImageToSupabase
 } from '../services/supabaseBackend'
-import { generateBlitzshipThermalLabel, sendBlitzshipWebhookUpdate } from '../services/blitzshipService'
+import {
+  generateBlitzshipThermalLabel,
+  sendBlitzshipWebhookUpdate,
+  generateBlitzshipAwb,
+  createBlitzshipReverseOrder,
+  openBlitzshipOfficialPdf
+} from '../services/blitzshipService'
 import TrackingModal from './TrackingModal'
 import { COLOR_PALETTE_PRESETS, getColorName, getProductSelfColor, ColorVariant } from '../services/colorService'
 import { getProductSizes } from '../services/catalogData'
@@ -408,6 +414,11 @@ export default function AdminPanel({
   const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState<DBOrder | null>(null)
   const [selectedTrackOrder, setSelectedTrackOrder] = useState<DBOrder | null>(null)
   const [bookingBlitzshipId, setBookingBlitzshipId] = useState<string | null>(null)
+  const [awbVendorCode, setAwbVendorCode] = useState('DL')
+  const [awbWeightKg, setAwbWeightKg] = useState('0.5')
+  const [awbFreightAmount, setAwbFreightAmount] = useState('60')
+  const [reverseReasonInput, setReverseReasonInput] = useState('Customer returned the item')
+  const [blitzshipActionBusy, setBlitzshipActionBusy] = useState(false)
   const [deleteConfirmOrder, setDeleteConfirmOrder] = useState<DBOrder | null>(null)
   const [showNewReviewModal, setShowNewReviewModal] = useState(false)
   const [showSqlModal, setShowSqlModal] = useState(false)
@@ -5067,6 +5078,159 @@ export default function AdminPanel({
               <div className="border-t border-zinc-100 pt-2 flex items-center justify-between font-bold text-sm">
                 <span>Total Amount:</span>
                 <span className="text-emerald-600 font-mono">₹{selectedOrderDetails.total}</span>
+              </div>
+
+              {/* BlitzShipz Fulfillment Actions: Generate AWB, Reverse Pickup, Official PDFs */}
+              <div className="bg-zinc-900 text-white p-3.5 rounded-xl border border-zinc-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
+                    ⚡ BlitzShipz Open API Actions
+                  </span>
+                  <span className="text-[10px] font-mono text-zinc-400">
+                    Ref/AWB: {selectedOrderDetails.tracking_number || 'None'}
+                  </span>
+                </div>
+
+                {/* Generate AWB Row */}
+                <div className="grid grid-cols-4 gap-2 items-end">
+                  <div>
+                    <label className="text-[10px] text-zinc-400 block mb-1">Vendor Code</label>
+                    <input
+                      type="text"
+                      value={awbVendorCode}
+                      onChange={e => setAwbVendorCode(e.target.value.toUpperCase())}
+                      placeholder="DL"
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-xs font-mono text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-zinc-400 block mb-1">Weight (kg)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={awbWeightKg}
+                      onChange={e => setAwbWeightKg(e.target.value)}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-xs font-mono text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] text-zinc-400 block mb-1">Rate (₹)</label>
+                    <input
+                      type="number"
+                      step="1"
+                      value={awbFreightAmount}
+                      onChange={e => setAwbFreightAmount(e.target.value)}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-xs font-mono text-white"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={blitzshipActionBusy}
+                    onClick={async () => {
+                      const trk = selectedOrderDetails.tracking_number || ''
+                      const isCxOrder = trk.startsWith('CX') || trk.startsWith('CD')
+                      setBlitzshipActionBusy(true)
+                      try {
+                        const res = await generateBlitzshipAwb({
+                          orderId: isCxOrder ? trk : undefined,
+                          referenceNumber: !isCxOrder ? selectedOrderDetails.id : undefined,
+                          vendorCode: awbVendorCode || 'DL',
+                          weight: Number(awbWeightKg) || 0.5,
+                          amount: Number(awbFreightAmount) || 60
+                        })
+                        if (res.ok && res.awb) {
+                          onUpdateOrderStatus(selectedOrderDetails.id!, 'Shipped', selectedOrderDetails.payment_status, res.awb)
+                          setSelectedOrderDetails(prev => prev ? { ...prev, status: 'Shipped', tracking_number: res.awb } : prev)
+                          showToast(`⚡ Courier AWB Generated: ${res.awb}`)
+                        } else {
+                          showToast(`⚠️ Generate AWB: ${res.message}`)
+                        }
+                      } finally {
+                        setBlitzshipActionBusy(false)
+                      }
+                    }}
+                    className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold py-1.5 px-2 rounded cursor-pointer disabled:opacity-50"
+                  >
+                    {blitzshipActionBusy ? '...' : 'Generate AWB'}
+                  </button>
+                </div>
+
+                {/* Reverse Pickup Row */}
+                <div className="flex gap-2 items-center pt-1 border-t border-zinc-800">
+                  <input
+                    type="text"
+                    value={reverseReasonInput}
+                    onChange={e => setReverseReasonInput(e.target.value)}
+                    placeholder="Return pickup reason..."
+                    className="flex-1 bg-zinc-800 border border-zinc-700 rounded px-2.5 py-1.5 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={blitzshipActionBusy}
+                    onClick={async () => {
+                      const trk = selectedOrderDetails.tracking_number || ''
+                      const isCxOrder = trk.startsWith('CX') || trk.startsWith('CD')
+                      setBlitzshipActionBusy(true)
+                      try {
+                        const res = await createBlitzshipReverseOrder({
+                          orderId: isCxOrder ? trk : undefined,
+                          referenceNumber: !isCxOrder ? selectedOrderDetails.id : undefined,
+                          reason: reverseReasonInput || 'Customer requested return'
+                        })
+                        if (res.ok) {
+                          const revRef = res.reverseAwb || res.reverseOrderId || trk
+                          onUpdateOrderStatus(selectedOrderDetails.id!, 'RTO', selectedOrderDetails.payment_status, revRef)
+                          showToast(`↩️ Reverse Pickup Created: ${revRef || res.message}`)
+                        } else {
+                          showToast(`⚠️ Reverse Order: ${res.message}`)
+                        }
+                      } finally {
+                        setBlitzshipActionBusy(false)
+                      }
+                    }}
+                    className="bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold py-1.5 px-3 rounded cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    ↩️ Return Pickup
+                  </button>
+                </div>
+
+                {/* Official BlitzShipz PDF Buttons */}
+                <div className="flex flex-wrap gap-2 pt-1 border-t border-zinc-800">
+                  <button
+                    type="button"
+                    disabled={blitzshipActionBusy}
+                    onClick={async () => {
+                      const targetId = selectedOrderDetails.tracking_number || selectedOrderDetails.id || ''
+                      setBlitzshipActionBusy(true)
+                      try {
+                        const res = await openBlitzshipOfficialPdf({ type: 'label', orderId: targetId })
+                        showToast(res.ok ? `📄 ${res.message}` : `⚠️ Official Label: ${res.message}`)
+                      } finally {
+                        setBlitzshipActionBusy(false)
+                      }
+                    }}
+                    className="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white text-[11px] font-bold py-1.5 px-3 rounded cursor-pointer disabled:opacity-50"
+                  >
+                    📄 Official Label PDF
+                  </button>
+                  <button
+                    type="button"
+                    disabled={blitzshipActionBusy}
+                    onClick={async () => {
+                      const targetId = selectedOrderDetails.tracking_number || selectedOrderDetails.id || ''
+                      setBlitzshipActionBusy(true)
+                      try {
+                        const res = await openBlitzshipOfficialPdf({ type: 'invoice', orderId: targetId })
+                        showToast(res.ok ? `🧾 ${res.message}` : `⚠️ Official Invoice: ${res.message}`)
+                      } finally {
+                        setBlitzshipActionBusy(false)
+                      }
+                    }}
+                    className="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white text-[11px] font-bold py-1.5 px-3 rounded cursor-pointer disabled:opacity-50"
+                  >
+                    🧾 Official Invoice PDF
+                  </button>
+                </div>
               </div>
             </div>
 

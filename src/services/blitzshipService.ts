@@ -522,6 +522,160 @@ export async function cancelBlitzshipShipment(
 }
 
 /**
+ * Generates a live courier AWB for a created BlitzShipz order (spends wallet balance)
+ * Supports orderId (CX.../CD...) or referenceNumber.
+ */
+export async function generateBlitzshipAwb(params: {
+  orderId?: string
+  referenceNumber?: string
+  vendorCode: string
+  weight: number
+  amount: number
+}): Promise<{ ok: boolean; awb?: string; message: string }> {
+  try {
+    const res = await fetch('/api/blitzship/generate-awb', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params)
+    }).catch(() => null)
+    if (res) {
+      const data = await res.json().catch(() => null)
+      if (res.ok && data?.ok) {
+        return { ok: true, awb: data.awb || '', message: data.message || `AWB generated: ${data.awb}` }
+      }
+      if (data?.message || data?.error) {
+        return { ok: false, message: String(data.message || data.error) }
+      }
+    }
+  } catch {}
+
+  if (BLITZSHIPZ_API_KEY && (params.orderId || params.referenceNumber)) {
+    try {
+      const isRef = !params.orderId && Boolean(params.referenceNumber)
+      const url = isRef
+        ? `${BLITZSHIPZ_BASE_URL}/orders/generate-awb/by-reference`
+        : `${BLITZSHIPZ_BASE_URL}/orders/${encodeURIComponent(params.orderId!)}/generate-awb`
+      const directRes = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': BLITZSHIPZ_API_KEY },
+        body: JSON.stringify(isRef
+          ? { referenceNumber: params.referenceNumber, vendorCode: params.vendorCode, weight: params.weight, amount: params.amount }
+          : { vendorCode: params.vendorCode, weight: params.weight, amount: params.amount })
+      }).catch(() => null)
+      if (directRes) {
+        const data = await directRes.json().catch(() => null)
+        const inner = data?.data || data
+        const awb = inner?.awb || inner?.awb_number || inner?.waybill || ''
+        if (directRes.ok && awb) return { ok: true, awb, message: inner?.message || `AWB generated: ${awb}` }
+        if (inner?.message || data?.message) return { ok: false, message: String(inner?.message || data?.message) }
+      }
+    } catch {}
+  }
+
+  return { ok: false, message: 'Could not reach BlitzShipz Generate AWB endpoint' }
+}
+
+/**
+ * Raises a reverse pickup (return) for an existing BlitzShipz order
+ */
+export async function createBlitzshipReverseOrder(params: {
+  orderId?: string
+  referenceNumber?: string
+  reason: string
+  vendorCode?: string
+}): Promise<{ ok: boolean; reverseOrderId?: string; reverseAwb?: string; message: string }> {
+  try {
+    const res = await fetch('/api/blitzship/reverse-order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params)
+    }).catch(() => null)
+    if (res) {
+      const data = await res.json().catch(() => null)
+      if (res.ok && data?.ok) {
+        return {
+          ok: true,
+          reverseOrderId: data.reverseOrderId || '',
+          reverseAwb: data.reverseAwb || '',
+          message: data.message || 'Reverse pickup created on BlitzShipz'
+        }
+      }
+      if (data?.message || data?.error) {
+        return { ok: false, message: String(data.message || data.error) }
+      }
+    }
+  } catch {}
+
+  if (BLITZSHIPZ_API_KEY && (params.orderId || params.referenceNumber)) {
+    try {
+      const url = params.vendorCode && params.orderId
+        ? `${BLITZSHIPZ_BASE_URL}/reverse-shipments/create`
+        : params.orderId
+        ? `${BLITZSHIPZ_BASE_URL}/orders/${encodeURIComponent(params.orderId)}/reverse`
+        : `${BLITZSHIPZ_BASE_URL}/orders/reverse/by-reference`
+      const payload = params.vendorCode && params.orderId
+        ? { orderId: params.orderId, reason: params.reason, vendorCode: params.vendorCode }
+        : params.orderId
+        ? { reason: params.reason }
+        : { referenceNumber: params.referenceNumber, reason: params.reason }
+      const directRes = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': BLITZSHIPZ_API_KEY },
+        body: JSON.stringify(payload)
+      }).catch(() => null)
+      if (directRes) {
+        const data = await directRes.json().catch(() => null)
+        const inner = data?.data || data
+        if (directRes.ok) {
+          return {
+            ok: true,
+            reverseOrderId: inner?.reverseOrderId || '',
+            reverseAwb: inner?.awb || inner?.waybill || '',
+            message: inner?.message || data?.message || 'Reverse pickup created'
+          }
+        }
+        if (inner?.message || data?.message) return { ok: false, message: String(inner?.message || data?.message) }
+      }
+    } catch {}
+  }
+
+  return { ok: false, message: 'Could not reach BlitzShipz Reverse Pickup endpoint' }
+}
+
+/**
+ * Downloads & opens official BlitzShipz PDF Shipping Label or Invoice
+ */
+export async function openBlitzshipOfficialPdf(params: {
+  type: 'label' | 'invoice'
+  orderId: string
+}): Promise<{ ok: boolean; message: string }> {
+  try {
+    const res = await fetch('/api/blitzship/documents', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: params.type, orderId: params.orderId, mobileNumberVisible: true, layout: 'a4' })
+    }).catch(() => null)
+    if (!res) {
+      return { ok: false, message: 'Netlify documents endpoint unavailable locally' }
+    }
+    const data = await res.json().catch(() => null)
+    if (res.ok && data?.ok && data?.pdfBase64) {
+      const binStr = atob(data.pdfBase64)
+      const bytes = new Uint8Array(binStr.length)
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i)
+      const blob = new Blob([bytes], { type: 'application/pdf' })
+      const url = URL.createObjectURL(blob)
+      window.open(url, '_blank')
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+      return { ok: true, message: `Opened official BlitzShipz ${params.type} PDF` }
+    }
+    return { ok: false, message: data?.message || 'Only orders with an active AWB can generate official PDFs' }
+  } catch (err: any) {
+    return { ok: false, message: err?.message || 'Failed to load PDF' }
+  }
+}
+
+/**
  * Generates BlitzShipz Compliant Thermal Barcode Shipping Label HTML string
  */
 export function generateBlitzshipThermalLabel(order: DBOrder, awb: string, courier = 'BlitzShipz Express') {

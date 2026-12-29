@@ -49,6 +49,24 @@
   force = true
 
 [[redirects]]
+  from = "/api/blitzship/generate-awb"
+  to = "/.netlify/functions/blitzship-generate-awb"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/blitzship/reverse-order"
+  to = "/.netlify/functions/blitzship-reverse-order"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/blitzship/documents"
+  to = "/.netlify/functions/blitzship-documents"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
