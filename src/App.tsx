@@ -86,7 +86,7 @@ function Badge({ text }: { text: string }) {
     'NEW COLOURS': 'bg-indigo-950/80 text-indigo-300 border-indigo-500/30',
   }
   return (
-    <span className={`absolute top-3 left-3 z-10 text-[9px] font-black tracking-[0.2em] uppercase px-3 py-1 rounded-full backdrop-blur-md shadow-md border ${cls[text] ?? 'bg-zinc-950/90 text-white border-white/20'}`}>
+    <span className={`absolute top-2 left-2 sm:top-3 sm:left-3 z-10 text-[8px] sm:text-[9px] font-black tracking-[0.14em] sm:tracking-[0.2em] uppercase px-2 py-0.5 sm:px-3 sm:py-1 rounded-full backdrop-blur-md shadow-md border ${cls[text] ?? 'bg-zinc-950/90 text-white border-white/20'}`}>
       {text}
     </span>
   )
@@ -164,7 +164,7 @@ function ProductCard({
     <div className="group flex flex-col justify-between">
       <div>
         <div
-          className={`relative aspect-[3/4] overflow-hidden rounded-2xl bg-zinc-100 cursor-pointer shadow-xs transition-all duration-500 border border-zinc-200/50 ${
+          className={`relative aspect-[3/4] overflow-hidden rounded-xl sm:rounded-2xl bg-zinc-100 cursor-pointer shadow-xs transition-all duration-500 border border-zinc-200/50 ${
             isOutOfStock ? 'opacity-90' : 'group-hover:shadow-xl'
           }`}
           onClick={() => onView(p)}
@@ -187,8 +187,8 @@ function ProductCard({
             }
             return (
               <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-zinc-900 to-black text-white p-4 text-center">
-                <span className="text-xl font-black tracking-widest uppercase font-display">AROVIA</span>
-                <span className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider mt-1">{p.name || p.category || 'ACTIVEWEAR'}</span>
+                <span className="text-base sm:text-xl font-black tracking-widest uppercase font-display">AROVIA</span>
+                <span className="text-[9px] sm:text-[10px] text-zinc-400 font-semibold uppercase tracking-wider mt-1">{p.name || p.category || 'ACTIVEWEAR'}</span>
               </div>
             )
           })()}
@@ -202,16 +202,16 @@ function ProductCard({
                 setLocalWishlist(v => !v)
               }
             }}
-            className="absolute top-3 right-3 w-9 h-9 rounded-full flex items-center justify-center bg-white/80 backdrop-blur-md transition-all hover:scale-110 hover:bg-white shadow-sm z-20 border border-white/60"
+            className="absolute top-2 right-2 sm:top-3 sm:right-3 w-7 h-7 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-white/85 backdrop-blur-md transition-all hover:scale-110 hover:bg-white shadow-sm z-20 border border-white/60"
             aria-label="Wishlist"
           >
-            <span className={`text-base leading-none transition-colors ${wish ? 'text-red-500' : 'text-zinc-400 hover:text-zinc-700'}`}>
+            <span className={`text-xs sm:text-base leading-none transition-colors ${wish ? 'text-red-500' : 'text-zinc-500 hover:text-zinc-700'}`}>
               {wish ? '♥' : '♡'}
             </span>
           </button>
           {/* Floating Hover Action Drawer */}
           {isOutOfStock ? (
-            <div className="absolute inset-x-3 bottom-3 z-20">
+            <div className="hidden sm:block absolute inset-x-3 bottom-3 z-20">
               <button
                 type="button"
                 disabled
@@ -223,7 +223,7 @@ function ProductCard({
               </button>
             </div>
           ) : (
-            <div className="absolute inset-x-3 bottom-3 translate-y-3 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 flex gap-2 z-10">
+            <div className="hidden sm:flex absolute inset-x-3 bottom-3 translate-y-3 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 gap-2 z-10">
               <button
                 onClick={e => { e.stopPropagation(); onAdd(p) }}
                 className="flex-1 bg-black/90 backdrop-blur-md text-white text-[10px] font-bold tracking-[0.15em] py-3 rounded-xl hover:bg-black transition-all shadow-lg active:scale-95"
@@ -242,43 +242,43 @@ function ProductCard({
           )}
         </div>
 
-        <div className="mt-3.5 space-y-1.5 cursor-pointer px-1" onClick={() => onView(p)}>
-          {/* Luxury Category / Subcategory Micro-Breadcrumb */}
-          <div className="flex items-center gap-1.5 text-[10px] tracking-[0.18em] uppercase font-bold text-zinc-400">
-            <span className="hover:text-zinc-700 transition-colors">{p.category}</span>
+        <div className="mt-2 sm:mt-3.5 space-y-0.5 sm:space-y-1.5 cursor-pointer px-0.5 sm:px-1" onClick={() => onView(p)}>
+          {/* Compact Single-Line Category / Subcategory Breadcrumb */}
+          <div className="truncate text-[9px] sm:text-[10px] tracking-[0.08em] sm:tracking-[0.16em] uppercase font-bold text-zinc-400">
+            <span>{p.category}</span>
             {(p.subCategory || p.sub_category) && (
-              <>
-                <span className="text-zinc-300">/</span>
-                <span className="text-zinc-700 font-extrabold">{p.subCategory || p.sub_category}</span>
-              </>
+              <span className="hidden sm:inline text-zinc-700 font-extrabold"> / {p.subCategory || p.sub_category}</span>
             )}
           </div>
 
-          <h3 className="text-sm font-bold leading-snug text-zinc-900 group-hover:text-black transition-colors capitalize font-display">
+          <h3 className="text-xs sm:text-sm font-bold leading-snug text-zinc-900 group-hover:text-black transition-colors capitalize font-display line-clamp-1 sm:line-clamp-2">
             {p.name}
           </h3>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <Stars rating={p.rating} sm />
-            <span className="text-[11px] font-semibold text-zinc-500">{p.rating} ({p.reviews.toLocaleString()})</span>
+            <span className="text-[10px] sm:text-[11px] font-semibold text-zinc-500">{p.rating} ({p.reviews.toLocaleString()})</span>
           </div>
 
-          <div className="flex items-center gap-2 pt-0.5">
-            <span className="font-extrabold text-base text-zinc-900">₹{p.price.toLocaleString()}</span>
-            <span className="text-xs text-zinc-400 line-through font-medium">₹{p.mrp.toLocaleString()}</span>
-            <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
-              {Math.round((p.mrp - p.price) / p.mrp * 100)}% OFF
-            </span>
+          <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 pt-0.5">
+            <span className="font-extrabold text-sm sm:text-base text-zinc-900">₹{p.price.toLocaleString()}</span>
+            {p.mrp > p.price && (
+              <span className="text-[11px] sm:text-xs text-zinc-400 line-through font-medium">₹{p.mrp.toLocaleString()}</span>
+            )}
+            {p.mrp > p.price && (
+              <span className="whitespace-nowrap text-[9px] sm:text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 sm:px-2 py-0.5 rounded-full">
+                {Math.round((p.mrp - p.price) / p.mrp * 100)}% OFF
+              </span>
+            )}
           </div>
 
           {isOutOfStock ? (
-            <p className="text-[10px] font-black text-red-600 uppercase tracking-wider flex items-center gap-1">
-              <span>🔒</span>
-              <span>Out of Stock — Restocking Soon</span>
+            <p className="text-[9px] sm:text-[10px] font-black text-red-600 uppercase tracking-wider truncate">
+              🔒 Out of Stock
             </p>
           ) : (
-            <p className="text-[11px] text-zinc-500 font-medium">
-              Best Price <span className="font-bold text-zinc-900">₹{Math.round(p.price * 0.92).toLocaleString()}</span> with <span className="font-semibold text-zinc-700 border-b border-dashed border-zinc-400">AROVIA150</span>
+            <p className="text-[10px] sm:text-[11px] text-zinc-500 font-medium truncate">
+              Best <span className="font-bold text-zinc-900">₹{Math.max(1, Math.round(p.price * 0.92)).toLocaleString()}</span> • <span className="font-semibold text-zinc-700">AROVIA150</span>
             </p>
           )}
         </div>
@@ -718,9 +718,9 @@ function Navigation({
   return (
     <div className={`fixed top-0 left-0 right-0 z-30 transition-all duration-300 print:hidden ${scrolled ? 'shadow-md backdrop-blur-xl bg-white/95' : 'bg-white'}`}>
       {/* Main Nav Bar */}
-      <div className="bg-white/90 backdrop-blur-xl border-b border-zinc-200/50 relative" onMouseLeave={() => setMegaOpen(false)}>
-        <div className="max-w-screen-xl mx-auto px-4 md:px-6">
-          <div className="flex items-center h-16">
+      <div className="bg-white/95 backdrop-blur-xl border-b border-zinc-200/60 relative" onMouseLeave={() => setMegaOpen(false)}>
+        <div className="max-w-screen-xl mx-auto px-3 sm:px-4 md:px-6">
+          <div className="flex items-center h-13 sm:h-16">
             {/* Left Desktop Nav */}
             <nav className="hidden lg:flex items-center gap-7 flex-1">
               <button
@@ -750,7 +750,7 @@ function Navigation({
                 <img
                   src="/arovia-logo.png"
                   alt="Arovia Fit"
-                  className="h-10 md:h-12 w-auto object-contain transition-transform duration-300 group-hover:scale-105"
+                  className="h-8 sm:h-10 md:h-12 w-auto object-contain transition-transform duration-300 group-hover:scale-105"
                 />
               </button>
             </div>
@@ -1540,126 +1540,136 @@ function HomePage({
         </div>
       </div>
 
-      {/* Dedicated Mobile Hero Action Bar (Clean, zero image overlap) */}
-      <div className="sm:hidden bg-zinc-950 text-white px-4 pt-3 pb-4 border-b border-zinc-800/80 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-white text-[10px] font-bold tracking-wider uppercase truncate">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-            <span className="truncate">{heroSlides[slide]?.badge}</span>
+      {/* Sleek 1-Line Mobile Hero Action Bar (Compact, clean, minimal height) */}
+      <div className="sm:hidden bg-white px-3 py-2.5 border-b border-zinc-200/80 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            onClick={prevSlide}
+            aria-label="Previous slide"
+            className="w-6 h-6 rounded-full bg-zinc-100 text-zinc-700 text-xs flex items-center justify-center shrink-0"
+          >
+            ‹
+          </button>
+          <div className="flex items-center gap-1">
+            {heroSlides.map((_, i) => (
+              <button
+                key={i}
+                onClick={() => setSlide(i)}
+                aria-label={`Slide ${i + 1}`}
+                className={`h-1 rounded-full transition-all ${slide === i ? 'bg-zinc-950 w-4' : 'bg-zinc-300 w-1.5'}`}
+              />
+            ))}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              onClick={prevSlide}
-              aria-label="Previous slide"
-              className="w-6 h-6 rounded-full bg-white/10 text-white text-xs flex items-center justify-center active:scale-90"
-            >
-              ‹
-            </button>
-            <div className="flex items-center gap-1 px-1">
-              {heroSlides.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setSlide(i)}
-                  aria-label={`Slide ${i + 1}`}
-                  className={`h-1 rounded-full transition-all ${slide === i ? 'bg-white w-4' : 'bg-white/35 w-1.5'}`}
-                />
-              ))}
-            </div>
-            <button
-              onClick={nextSlide}
-              aria-label="Next slide"
-              className="w-6 h-6 rounded-full bg-white/10 text-white text-xs flex items-center justify-center active:scale-90"
-            >
-              ›
-            </button>
-          </div>
+          <button
+            onClick={nextSlide}
+            aria-label="Next slide"
+            className="w-6 h-6 rounded-full bg-zinc-100 text-zinc-700 text-xs flex items-center justify-center shrink-0"
+          >
+            ›
+          </button>
         </div>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={() => onCategorySelect('ALL')}
-            className="bg-white text-zinc-950 text-[11px] font-black tracking-[0.12em] py-3 px-3 rounded-full active:scale-95 transition-transform flex items-center justify-center gap-1 shadow-md"
+            className="bg-zinc-950 text-white text-[10px] font-bold tracking-[0.1em] py-1.5 px-3 rounded-full active:scale-95 transition-transform"
           >
-            <span>SHOP ALL</span>
-            <span>→</span>
+            SHOP ALL →
           </button>
           <button
             onClick={() => onCategorySelect('Bestsellers')}
-            className="bg-white/10 border border-white/25 text-white text-[11px] font-extrabold tracking-[0.12em] py-3 px-3 rounded-full active:scale-95 transition-transform flex items-center justify-center"
+            className="bg-zinc-100 text-zinc-900 border border-zinc-200 text-[10px] font-bold tracking-[0.08em] py-1.5 px-2.5 rounded-full active:scale-95 transition-transform"
           >
             BESTSELLERS
           </button>
         </div>
       </div>
 
-      {/* Value Proposition Strip - Sleek Bento Cards on Mobile */}
-      <div className="border-y border-zinc-200/70 bg-zinc-50/80 lg:bg-gradient-to-r lg:from-zinc-50 lg:via-white lg:to-zinc-50 py-4 sm:py-6 lg:py-7 relative overflow-hidden">
-        <div className="max-w-screen-xl mx-auto px-3 sm:px-4 md:px-6 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 md:gap-8">
-          <div className="bg-white lg:bg-transparent border border-zinc-200/70 lg:border-0 rounded-2xl lg:rounded-none p-3 sm:p-3.5 lg:p-0 shadow-2xs lg:shadow-none flex items-start sm:items-center gap-2.5 sm:gap-3.5 group">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-xl lg:rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-110 transition-transform">
-              <span className="text-sm sm:text-lg">✨</span>
+      {/* Value Proposition Strip: Slim Pill Bar on Mobile, Rich 4-Col Strip on Desktop */}
+      <div className="border-b border-zinc-200/70 bg-zinc-50/70 py-2.5 lg:py-6">
+        {/* Mobile Slim Horizontal Trust Pills */}
+        <div className="flex lg:hidden items-center gap-2 overflow-x-auto no-scrollbar px-3">
+          <span className="shrink-0 inline-flex items-center gap-1.5 bg-white border border-zinc-200/80 rounded-full px-3 py-1 text-[10px] font-bold text-zinc-800 shadow-2xs">
+            <span>✨</span> 4-Way Italian Sculpt
+          </span>
+          <span className="shrink-0 inline-flex items-center gap-1.5 bg-white border border-zinc-200/80 rounded-full px-3 py-1 text-[10px] font-bold text-zinc-800 shadow-2xs">
+            <span>🛡️</span> 100% Squat-Proof
+          </span>
+          <span className="shrink-0 inline-flex items-center gap-1.5 bg-white border border-zinc-200/80 rounded-full px-3 py-1 text-[10px] font-bold text-zinc-800 shadow-2xs">
+            <span>🚚</span> 7–10 Days Delivery
+          </span>
+          <span className="shrink-0 inline-flex items-center gap-1.5 bg-white border border-zinc-200/80 rounded-full px-3 py-1 text-[10px] font-bold text-zinc-800 shadow-2xs">
+            <span>⚡</span> Same-Day Dispatch
+          </span>
+        </div>
+
+        {/* Desktop Rich 4-Col Strip */}
+        <div className="hidden lg:grid max-w-screen-xl mx-auto px-6 grid-cols-4 gap-8">
+          <div className="flex items-center gap-3.5 group">
+            <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-md shadow-zinc-900/10 group-hover:scale-110 transition-transform">
+              <span className="text-lg">✨</span>
             </div>
-            <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-extrabold text-zinc-950 tracking-wide uppercase leading-tight">4-Way Italian Sculpt</p>
-              <p className="text-[10px] sm:text-[11px] text-zinc-500 font-medium leading-snug mt-0.5">Adaptive zero-pinch fit</p>
+            <div>
+              <p className="text-xs font-extrabold text-zinc-950 tracking-wider uppercase">4-Way Italian Sculpt</p>
+              <p className="text-[11px] text-zinc-500 font-medium">Adaptive zero-pinch contouring</p>
             </div>
           </div>
-          <div className="bg-white lg:bg-transparent border border-zinc-200/70 lg:border-0 rounded-2xl lg:rounded-none p-3 sm:p-3.5 lg:p-0 shadow-2xs lg:shadow-none flex items-start sm:items-center gap-2.5 sm:gap-3.5 group">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-xl lg:rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-110 transition-transform">
-              <span className="text-sm sm:text-lg">🛡️</span>
+          <div className="flex items-center gap-3.5 group">
+            <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-md shadow-zinc-900/10 group-hover:scale-110 transition-transform">
+              <span className="text-lg">🛡️</span>
             </div>
-            <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-extrabold text-zinc-950 tracking-wide uppercase leading-tight">100% Squat-Proof</p>
-              <p className="text-[10px] sm:text-[11px] text-zinc-500 font-medium leading-snug mt-0.5">Lab-certified opacity</p>
-            </div>
-          </div>
-          <div className="bg-white lg:bg-transparent border border-zinc-200/70 lg:border-0 rounded-2xl lg:rounded-none p-3 sm:p-3.5 lg:p-0 shadow-2xs lg:shadow-none flex items-start sm:items-center gap-2.5 sm:gap-3.5 group">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-xl lg:rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-110 transition-transform">
-              <span className="text-sm sm:text-lg">🚚</span>
-            </div>
-            <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-extrabold text-zinc-950 tracking-wide uppercase leading-tight">Delivery 7–10 Days</p>
-              <p className="text-[10px] sm:text-[11px] text-zinc-500 font-medium leading-snug mt-0.5">Pan-India doorstep shipping</p>
+            <div>
+              <p className="text-xs font-extrabold text-zinc-950 tracking-wider uppercase">100% Squat-Proof</p>
+              <p className="text-[11px] text-zinc-500 font-medium">Lab-certified blackout opacity</p>
             </div>
           </div>
-          <div className="bg-white lg:bg-transparent border border-zinc-200/70 lg:border-0 rounded-2xl lg:rounded-none p-3 sm:p-3.5 lg:p-0 shadow-2xs lg:shadow-none flex items-start sm:items-center gap-2.5 sm:gap-3.5 group">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-xl lg:rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-110 transition-transform">
-              <span className="text-sm sm:text-lg">⚡</span>
+          <div className="flex items-center gap-3.5 group">
+            <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-md shadow-zinc-900/10 group-hover:scale-110 transition-transform">
+              <span className="text-lg">🚚</span>
             </div>
-            <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-extrabold text-zinc-950 tracking-wide uppercase leading-tight">Same-Day Dispatch</p>
-              <p className="text-[10px] sm:text-[11px] text-zinc-500 font-medium leading-snug mt-0.5">Priority express air ship</p>
+            <div>
+              <p className="text-xs font-extrabold text-zinc-950 tracking-wider uppercase">Delivery 7–10 Days</p>
+              <p className="text-[11px] text-zinc-500 font-medium">Standard doorstep delivery across India</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3.5 group">
+            <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-md shadow-zinc-900/10 group-hover:scale-110 transition-transform">
+              <span className="text-lg">⚡</span>
+            </div>
+            <div>
+              <p className="text-xs font-extrabold text-zinc-950 tracking-wider uppercase">Same-Day Dispatch</p>
+              <p className="text-[11px] text-zinc-500 font-medium">Priority express air shipping</p>
             </div>
           </div>
         </div>
       </div>
 
       {/* Curated Category Grid Section */}
-      <div className="max-w-screen-xl mx-auto px-3 sm:px-4 md:px-6 py-10 sm:py-16 md:py-20">
-        <div className="text-center max-w-2xl mx-auto mb-7 sm:mb-12">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-100 text-zinc-800 text-[9px] sm:text-[10px] font-bold tracking-[0.2em] uppercase mb-2.5 sm:mb-3">
+      <div className="max-w-screen-xl mx-auto px-3 sm:px-4 md:px-6 py-7 sm:py-14 md:py-20">
+        <div className="text-center max-w-2xl mx-auto mb-5 sm:mb-10">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-zinc-100 text-zinc-800 text-[9px] sm:text-[10px] font-bold tracking-[0.16em] uppercase mb-2">
             <span>✦</span>
-            <span>DISCOVER THE SIGNATURE COLLECTION</span>
+            <span>SIGNATURE COLLECTION</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl md:text-5xl font-black tracking-tight text-zinc-950 font-serif leading-tight">
+          <h2 className="text-xl sm:text-3xl md:text-5xl font-black tracking-tight text-zinc-950 font-serif leading-tight">
             Engineered For Every Movement
           </h2>
-          <p className="text-zinc-500 text-xs md:text-sm mt-2 sm:mt-3 font-normal max-w-md mx-auto">
+          <p className="hidden sm:block text-zinc-500 text-xs md:text-sm mt-2.5 font-normal max-w-md mx-auto">
             From high-intensity workouts to elevated travel luxury. Experience second-skin comfort.
           </p>
         </div>
 
-        {/* Tabs as Luxury Rounded Pills */}
-        <div className="flex justify-start md:justify-center gap-2 overflow-x-auto pb-3 mb-6 sm:mb-10 no-scrollbar">
+        {/* Tabs as Compact Pills */}
+        <div className="flex justify-start md:justify-center gap-1.5 sm:gap-2 overflow-x-auto pb-2.5 mb-5 sm:mb-9 no-scrollbar">
           {homeCategoryTabs.map(tab => {
             const isActive = activeTab === tab
             return (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`text-[11px] sm:text-xs font-bold tracking-wider px-4 sm:px-5 py-2 sm:py-2.5 rounded-full transition-all duration-300 whitespace-nowrap cursor-pointer ${
+                className={`text-[10px] sm:text-xs font-bold tracking-wider px-3 sm:px-5 py-1.5 sm:py-2.5 rounded-full transition-all duration-300 whitespace-nowrap cursor-pointer ${
                   isActive
-                    ? 'bg-zinc-950 text-white shadow-md shadow-zinc-900/20 sm:scale-105'
-                    : 'bg-zinc-100/80 hover:bg-zinc-200/80 text-zinc-700 hover:text-black border border-transparent hover:border-zinc-300'
+                    ? 'bg-zinc-950 text-white shadow-sm sm:scale-105'
+                    : 'bg-zinc-100/90 hover:bg-zinc-200/80 text-zinc-700 hover:text-black border border-transparent hover:border-zinc-300'
                 }`}
               >
                 {tab.toUpperCase()}
@@ -3993,7 +4003,7 @@ export default function App() {
       )}
 
       {/* Main View Container */}
-      <main className={page === 'admin' ? 'flex-1' : 'flex-1 pt-16 print:pt-0'}>
+      <main className={page === 'admin' ? 'flex-1' : 'flex-1 pt-13 sm:pt-16 print:pt-0'}>
         {page === 'home' && (
           <HomePage
             products={productsList}
