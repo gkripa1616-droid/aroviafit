@@ -756,7 +756,7 @@ function Navigation({
             </div>
 
             {/* Right Icons */}
-            <div className="flex items-center gap-1.5 sm:gap-2.5 ml-auto">
+            <div className="flex items-center gap-0.5 sm:gap-2 ml-auto">
               <button
                 onClick={onTrackOpen}
                 className="hidden md:flex items-center gap-1.5 text-xs font-bold text-zinc-800 hover:text-white hover:bg-black px-4 py-1.5 rounded-full border border-zinc-200/80 bg-zinc-50/80 transition-all shadow-2xs active:scale-95"
@@ -765,7 +765,7 @@ function Navigation({
                 <span className="text-emerald-500">⚡</span>
                 <span>Track Order</span>
               </button>
-              <button onClick={onSearchOpen} className="p-2.5 text-zinc-700 hover:text-black hover:bg-zinc-100 rounded-full transition-all" aria-label="Search">
+              <button onClick={onSearchOpen} className="p-2 sm:p-2.5 text-zinc-700 hover:text-black hover:bg-zinc-100 rounded-full transition-all" aria-label="Search">
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
                 </svg>
@@ -776,17 +776,17 @@ function Navigation({
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
               </button>
-              <button onClick={onWishlistOpen} className="p-2.5 text-zinc-700 hover:text-black hover:bg-zinc-100 rounded-full transition-all relative" aria-label="Wishlist">
+              <button onClick={onWishlistOpen} className="p-2 sm:p-2.5 text-zinc-700 hover:text-black hover:bg-zinc-100 rounded-full transition-all relative" aria-label="Wishlist">
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                 </svg>
                 {wishlistCount > 0 && (
-                  <span className="absolute 1.5 -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-xs">
+                  <span className="absolute top-0.5 right-0.5 w-4 h-4 bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-xs">
                     {wishlistCount}
                   </span>
                 )}
               </button>
-              <button onClick={onCartOpen} className="p-2.5 text-zinc-700 hover:text-black hover:bg-zinc-100 rounded-full transition-all relative" aria-label="Shopping Bag">
+              <button onClick={onCartOpen} className="p-2 sm:p-2.5 text-zinc-700 hover:text-black hover:bg-zinc-100 rounded-full transition-all relative" aria-label="Shopping Bag">
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0" />
                 </svg>
@@ -805,36 +805,38 @@ function Navigation({
 
       {/* Mobile Drawer Nav */}
       {mobileOpen && (
-        <div className="lg:hidden bg-white border-b border-gray-200 px-6 py-4 space-y-3 animate-in slide-in-from-top-2 duration-150">
-          <p className="text-xs font-bold text-gray-400 tracking-wider">SHOP BY CATEGORY</p>
-          {navCategories.map(c => (
-            <button
-              key={c}
-              onClick={() => { onCategorySelect(c); setMobileOpen(false) }}
-              className="block w-full text-left text-sm font-medium py-1 text-gray-800"
-            >
-              {c}
-            </button>
-          ))}
-          <div className="pt-2 border-t border-gray-100 flex flex-col gap-2">
+        <div className="lg:hidden bg-white/98 backdrop-blur-xl border-b border-zinc-200 px-5 py-5 space-y-4 shadow-xl animate-in slide-in-from-top-2 duration-150">
+          <p className="text-[10px] font-black text-zinc-400 tracking-[0.2em] uppercase">SHOP BY CATEGORY</p>
+          <div className="grid grid-cols-2 gap-2">
+            {navCategories.map(c => (
+              <button
+                key={c}
+                onClick={() => { onCategorySelect(c); setMobileOpen(false) }}
+                className="text-left text-xs font-bold px-3.5 py-2.5 rounded-xl bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/80 text-zinc-800 truncate"
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+          <div className="pt-3 border-t border-zinc-100 flex flex-col gap-2.5">
             {onTrackOpen && (
               <button
                 onClick={() => { onTrackOpen(); setMobileOpen(false) }}
-                className="w-full text-center bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold py-2 rounded-xs flex items-center justify-center gap-1.5"
+                className="w-full text-center bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5"
               >
                 <span>⚡</span> Live Track Order (BlitzShipz)
               </button>
             )}
-            <div className="flex gap-3">
+            <div className="flex gap-2.5">
               <button
                 onClick={() => { onWishlistOpen(); setMobileOpen(false) }}
-                className="flex-1 text-center bg-gray-100 text-xs font-bold py-2 rounded-xs"
+                className="flex-1 text-center bg-zinc-100 text-zinc-900 text-xs font-bold py-2.5 rounded-xl"
               >
                 ♥ Wishlist ({wishlistCount})
               </button>
               <button
                 onClick={() => { onPageChange('admin'); setMobileOpen(false) }}
-                className="flex-1 text-center bg-black text-white text-xs font-bold py-2 rounded-xs"
+                className="flex-1 text-center bg-zinc-950 text-white text-xs font-bold py-2.5 rounded-xl"
               >
                 ⚙ Admin Panel
               </button>
@@ -1463,7 +1465,7 @@ function HomePage({
 
   return (
     <div>
-      {/* Hero Carousel - Exact 1672:941 Aspect Ratio so 100% of the photo is visible with zero cropping */}
+      {/* Hero Carousel - Clean frame on mobile without cluttered overlapping pills/arrows */}
       <div
         className="relative w-full bg-zinc-950 text-white overflow-hidden select-none"
         style={{ aspectRatio: '1672 / 941' }}
@@ -1478,27 +1480,26 @@ function HomePage({
               alt={s.alt}
               className="w-full h-full object-contain"
             />
-            {/* Subtle bottom vignette to ensure buttons & indicators stand out without hiding photo details */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent pointer-events-none" />
+            <div className="hidden sm:block absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent pointer-events-none" />
 
-            {/* Bottom Actions Overlay */}
-            <div className="absolute inset-x-0 bottom-0 max-w-screen-xl mx-auto px-4 sm:px-6 pb-4 sm:pb-6 md:pb-8 z-10 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-3 pointer-events-none">
+            {/* Desktop Overlay Actions (sm+ only so mobile campaign image stays 100% unobstructed) */}
+            <div className="hidden sm:flex absolute inset-x-0 bottom-0 max-w-screen-xl mx-auto px-6 pb-6 md:pb-8 z-10 flex-row items-end justify-between gap-3 pointer-events-none">
               <div className="pointer-events-auto">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-white/95 text-[10px] sm:text-[11px] font-semibold tracking-wider uppercase mb-2 sm:mb-2.5 shadow-md">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-white/95 text-[11px] font-semibold tracking-wider uppercase mb-2.5 shadow-md">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   {s.badge}
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     onClick={() => onCategorySelect('ALL')}
-                    className="bg-white text-zinc-950 text-[11px] sm:text-xs font-bold tracking-[0.14em] px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-full hover:bg-zinc-100 hover:scale-105 active:scale-95 transition-all duration-300 shadow-2xl flex items-center gap-2 group cursor-pointer"
+                    className="bg-white text-zinc-950 text-xs font-bold tracking-[0.14em] px-7 py-3.5 rounded-full hover:bg-zinc-100 hover:scale-105 active:scale-95 transition-all duration-300 shadow-2xl flex items-center gap-2 group cursor-pointer"
                   >
                     <span>SHOP COLLECTION</span>
                     <span className="inline-block transition-transform duration-300 group-hover:translate-x-1">→</span>
                   </button>
                   <button
                     onClick={() => onCategorySelect('Bestsellers')}
-                    className="bg-black/50 hover:bg-black/70 border border-white/30 text-white text-[11px] sm:text-xs font-bold tracking-[0.14em] px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-full backdrop-blur-md transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer shadow-lg"
+                    className="bg-black/50 hover:bg-black/70 border border-white/30 text-white text-xs font-bold tracking-[0.14em] px-7 py-3.5 rounded-full backdrop-blur-md transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer shadow-lg"
                   >
                     EXPLORE BESTSELLERS
                   </button>
@@ -1508,24 +1509,24 @@ function HomePage({
           </div>
         ))}
 
-        {/* Previous / Next Arrow Controls */}
+        {/* Desktop Previous / Next Arrow Controls */}
         <button
           onClick={(e) => { e.stopPropagation(); prevSlide() }}
           aria-label="Previous slide"
-          className="absolute left-3 md:left-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/35 hover:bg-black/65 backdrop-blur-md border border-white/20 text-white text-xl flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer shadow-lg"
+          className="hidden sm:flex absolute left-3 md:left-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/35 hover:bg-black/65 backdrop-blur-md border border-white/20 text-white text-xl items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer shadow-lg"
         >
           ‹
         </button>
         <button
           onClick={(e) => { e.stopPropagation(); nextSlide() }}
           aria-label="Next slide"
-          className="absolute right-3 md:right-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/35 hover:bg-black/65 backdrop-blur-md border border-white/20 text-white text-xl flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer shadow-lg"
+          className="hidden sm:flex absolute right-3 md:right-6 top-1/2 -translate-y-1/2 z-20 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/35 hover:bg-black/65 backdrop-blur-md border border-white/20 text-white text-xl items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer shadow-lg"
         >
           ›
         </button>
 
-        {/* Carousel indicators */}
-        <div className="absolute bottom-6 right-6 md:bottom-10 md:right-8 z-20 flex items-center gap-2 bg-black/40 backdrop-blur-md px-3.5 py-2 rounded-full border border-white/15 shadow-lg">
+        {/* Desktop Carousel indicators */}
+        <div className="hidden sm:flex absolute bottom-6 right-6 md:bottom-10 md:right-8 z-20 items-center gap-2 bg-black/40 backdrop-blur-md px-3.5 py-2 rounded-full border border-white/15 shadow-lg">
           {heroSlides.map((_, i) => (
             <button
               key={i}
@@ -1539,74 +1540,125 @@ function HomePage({
         </div>
       </div>
 
-      {/* Value Proposition Strip */}
-      <div className="border-y border-zinc-200/70 bg-gradient-to-r from-zinc-50 via-white to-zinc-50 py-7 relative overflow-hidden">
-        <div className="max-w-screen-xl mx-auto px-4 md:px-6 grid grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
-          <div className="flex items-center gap-3.5 group">
-            <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-md shadow-zinc-900/10 group-hover:scale-110 transition-transform">
-              <span className="text-lg">✨</span>
+      {/* Dedicated Mobile Hero Action Bar (Clean, zero image overlap) */}
+      <div className="sm:hidden bg-zinc-950 text-white px-4 pt-3 pb-4 border-b border-zinc-800/80 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-white text-[10px] font-bold tracking-wider uppercase truncate">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+            <span className="truncate">{heroSlides[slide]?.badge}</span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={prevSlide}
+              aria-label="Previous slide"
+              className="w-6 h-6 rounded-full bg-white/10 text-white text-xs flex items-center justify-center active:scale-90"
+            >
+              ‹
+            </button>
+            <div className="flex items-center gap-1 px-1">
+              {heroSlides.map((_, i) => (
+                <button
+                  key={i}
+                  onClick={() => setSlide(i)}
+                  aria-label={`Slide ${i + 1}`}
+                  className={`h-1 rounded-full transition-all ${slide === i ? 'bg-white w-4' : 'bg-white/35 w-1.5'}`}
+                />
+              ))}
             </div>
-            <div>
-              <p className="text-xs font-extrabold text-zinc-950 tracking-wider uppercase">4-Way Italian Sculpt</p>
-              <p className="text-[11px] text-zinc-500 font-medium">Adaptive zero-pinch contouring</p>
+            <button
+              onClick={nextSlide}
+              aria-label="Next slide"
+              className="w-6 h-6 rounded-full bg-white/10 text-white text-xs flex items-center justify-center active:scale-90"
+            >
+              ›
+            </button>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            onClick={() => onCategorySelect('ALL')}
+            className="bg-white text-zinc-950 text-[11px] font-black tracking-[0.12em] py-3 px-3 rounded-full active:scale-95 transition-transform flex items-center justify-center gap-1 shadow-md"
+          >
+            <span>SHOP ALL</span>
+            <span>→</span>
+          </button>
+          <button
+            onClick={() => onCategorySelect('Bestsellers')}
+            className="bg-white/10 border border-white/25 text-white text-[11px] font-extrabold tracking-[0.12em] py-3 px-3 rounded-full active:scale-95 transition-transform flex items-center justify-center"
+          >
+            BESTSELLERS
+          </button>
+        </div>
+      </div>
+
+      {/* Value Proposition Strip - Sleek Bento Cards on Mobile */}
+      <div className="border-y border-zinc-200/70 bg-zinc-50/80 lg:bg-gradient-to-r lg:from-zinc-50 lg:via-white lg:to-zinc-50 py-4 sm:py-6 lg:py-7 relative overflow-hidden">
+        <div className="max-w-screen-xl mx-auto px-3 sm:px-4 md:px-6 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 md:gap-8">
+          <div className="bg-white lg:bg-transparent border border-zinc-200/70 lg:border-0 rounded-2xl lg:rounded-none p-3 sm:p-3.5 lg:p-0 shadow-2xs lg:shadow-none flex items-start sm:items-center gap-2.5 sm:gap-3.5 group">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-xl lg:rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-110 transition-transform">
+              <span className="text-sm sm:text-lg">✨</span>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-extrabold text-zinc-950 tracking-wide uppercase leading-tight">4-Way Italian Sculpt</p>
+              <p className="text-[10px] sm:text-[11px] text-zinc-500 font-medium leading-snug mt-0.5">Adaptive zero-pinch fit</p>
             </div>
           </div>
-          <div className="flex items-center gap-3.5 group">
-            <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-md shadow-zinc-900/10 group-hover:scale-110 transition-transform">
-              <span className="text-lg">🛡️</span>
+          <div className="bg-white lg:bg-transparent border border-zinc-200/70 lg:border-0 rounded-2xl lg:rounded-none p-3 sm:p-3.5 lg:p-0 shadow-2xs lg:shadow-none flex items-start sm:items-center gap-2.5 sm:gap-3.5 group">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-xl lg:rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-110 transition-transform">
+              <span className="text-sm sm:text-lg">🛡️</span>
             </div>
-            <div>
-              <p className="text-xs font-extrabold text-zinc-950 tracking-wider uppercase">100% Squat-Proof</p>
-              <p className="text-[11px] text-zinc-500 font-medium">Lab-certified blackout opacity</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3.5 group">
-            <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-md shadow-zinc-900/10 group-hover:scale-110 transition-transform">
-              <span className="text-lg">🚚</span>
-            </div>
-            <div>
-              <p className="text-xs font-extrabold text-zinc-950 tracking-wider uppercase">DELIVERY 7-10 DAYS</p>
-              <p className="text-[11px] text-zinc-500 font-medium">Standard doorstep delivery across India</p>
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-extrabold text-zinc-950 tracking-wide uppercase leading-tight">100% Squat-Proof</p>
+              <p className="text-[10px] sm:text-[11px] text-zinc-500 font-medium leading-snug mt-0.5">Lab-certified opacity</p>
             </div>
           </div>
-          <div className="flex items-center gap-3.5 group">
-            <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-md shadow-zinc-900/10 group-hover:scale-110 transition-transform">
-              <span className="text-lg">⚡</span>
+          <div className="bg-white lg:bg-transparent border border-zinc-200/70 lg:border-0 rounded-2xl lg:rounded-none p-3 sm:p-3.5 lg:p-0 shadow-2xs lg:shadow-none flex items-start sm:items-center gap-2.5 sm:gap-3.5 group">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-xl lg:rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-110 transition-transform">
+              <span className="text-sm sm:text-lg">🚚</span>
             </div>
-            <div>
-              <p className="text-xs font-extrabold text-zinc-950 tracking-wider uppercase">Same-Day Dispatch</p>
-              <p className="text-[11px] text-zinc-500 font-medium">Priority express air shipping</p>
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-extrabold text-zinc-950 tracking-wide uppercase leading-tight">Delivery 7–10 Days</p>
+              <p className="text-[10px] sm:text-[11px] text-zinc-500 font-medium leading-snug mt-0.5">Pan-India doorstep shipping</p>
+            </div>
+          </div>
+          <div className="bg-white lg:bg-transparent border border-zinc-200/70 lg:border-0 rounded-2xl lg:rounded-none p-3 sm:p-3.5 lg:p-0 shadow-2xs lg:shadow-none flex items-start sm:items-center gap-2.5 sm:gap-3.5 group">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-xl lg:rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-sm group-hover:scale-110 transition-transform">
+              <span className="text-sm sm:text-lg">⚡</span>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] sm:text-xs font-extrabold text-zinc-950 tracking-wide uppercase leading-tight">Same-Day Dispatch</p>
+              <p className="text-[10px] sm:text-[11px] text-zinc-500 font-medium leading-snug mt-0.5">Priority express air ship</p>
             </div>
           </div>
         </div>
       </div>
 
       {/* Curated Category Grid Section */}
-      <div className="max-w-screen-xl mx-auto px-4 md:px-6 py-20">
-        <div className="text-center max-w-2xl mx-auto mb-12">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-zinc-100 text-zinc-800 text-[10px] font-bold tracking-[0.25em] uppercase mb-3">
+      <div className="max-w-screen-xl mx-auto px-3 sm:px-4 md:px-6 py-10 sm:py-16 md:py-20">
+        <div className="text-center max-w-2xl mx-auto mb-7 sm:mb-12">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-100 text-zinc-800 text-[9px] sm:text-[10px] font-bold tracking-[0.2em] uppercase mb-2.5 sm:mb-3">
             <span>✦</span>
             <span>DISCOVER THE SIGNATURE COLLECTION</span>
           </div>
-          <h2 className="text-3xl md:text-5xl font-black tracking-tight text-zinc-950 font-serif">
+          <h2 className="text-2xl sm:text-3xl md:text-5xl font-black tracking-tight text-zinc-950 font-serif leading-tight">
             Engineered For Every Movement
           </h2>
-          <p className="text-zinc-500 text-xs md:text-sm mt-3 font-normal max-w-md mx-auto">
+          <p className="text-zinc-500 text-xs md:text-sm mt-2 sm:mt-3 font-normal max-w-md mx-auto">
             From high-intensity workouts to elevated travel luxury. Experience second-skin comfort.
           </p>
         </div>
 
         {/* Tabs as Luxury Rounded Pills */}
-        <div className="flex justify-start md:justify-center gap-2 overflow-x-auto pb-4 mb-10 no-scrollbar">
+        <div className="flex justify-start md:justify-center gap-2 overflow-x-auto pb-3 mb-6 sm:mb-10 no-scrollbar">
           {homeCategoryTabs.map(tab => {
             const isActive = activeTab === tab
             return (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`text-xs font-bold tracking-wider px-5 py-2.5 rounded-full transition-all duration-300 whitespace-nowrap cursor-pointer ${
+                className={`text-[11px] sm:text-xs font-bold tracking-wider px-4 sm:px-5 py-2 sm:py-2.5 rounded-full transition-all duration-300 whitespace-nowrap cursor-pointer ${
                   isActive
-                    ? 'bg-zinc-950 text-white shadow-lg shadow-zinc-900/20 scale-105'
+                    ? 'bg-zinc-950 text-white shadow-md shadow-zinc-900/20 sm:scale-105'
                     : 'bg-zinc-100/80 hover:bg-zinc-200/80 text-zinc-700 hover:text-black border border-transparent hover:border-zinc-300'
                 }`}
               >
@@ -1623,7 +1675,7 @@ function HomePage({
             <p className="text-xs text-zinc-500 mt-1">Add products from the Admin Panel to display them live here.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
             {displayProducts.map(p => (
               <ProductCard
                 key={p.id}
@@ -1638,10 +1690,10 @@ function HomePage({
           </div>
         )}
 
-        <div className="text-center mt-14">
+        <div className="text-center mt-10 sm:mt-14">
           <button
             onClick={() => onCategorySelect(activeTab === 'Bestsellers' ? 'ALL' : activeTab)}
-            className="inline-flex items-center gap-3 bg-zinc-950 text-white text-xs font-bold tracking-[0.2em] px-10 py-4 rounded-full hover:bg-zinc-800 hover:scale-105 active:scale-95 transition-all duration-300 shadow-xl shadow-zinc-900/10 cursor-pointer group"
+            className="inline-flex items-center gap-3 bg-zinc-950 text-white text-[11px] sm:text-xs font-bold tracking-[0.2em] px-8 sm:px-10 py-3.5 sm:py-4 rounded-full hover:bg-zinc-800 hover:scale-105 active:scale-95 transition-all duration-300 shadow-xl shadow-zinc-900/10 cursor-pointer group"
           >
             <span>VIEW ALL {activeTab.toUpperCase()} ({products.length})</span>
             <span className="transition-transform duration-300 group-hover:translate-x-1">→</span>

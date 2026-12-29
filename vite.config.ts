@@ -36,6 +36,7 @@ export default defineConfig(({ mode }) => {
       figmaReactRefreshBoundaryFallback(),
       figmaMakeKitPlugin({ storiesGlob: '/src/**/*.stories.{ts,tsx,js,jsx}' }),
       catalogSyncPlugin(),
+      netlifyFunctionsDevPlugin(),
     ],
     resolve: {
       alias: {
@@ -93,6 +94,81 @@ function catalogSyncPlugin(): Plugin {
         }
         res.writeHead(405)
         res.end()
+      })
+    }
+  }
+}
+
+function netlifyFunctionsDevPlugin(): Plugin {
+  const ROUTE_MAP: Record<string, string> = {
+    '/api/razorpay/create-order': './netlify/functions/razorpay-create-order.mjs',
+    '/api/razorpay/verify-payment': './netlify/functions/razorpay-verify-payment.mjs',
+    '/api/webhooks/razorpay': './netlify/functions/razorpay-webhook.mjs',
+    '/api/webhooks/blitzship': './netlify/functions/blitzship-webhook.mjs',
+    '/api/blitzship/create-order': './netlify/functions/blitzship-create-order.mjs',
+    '/api/blitzship/cancel-order': './netlify/functions/blitzship-cancel-order.mjs',
+    '/api/blitzship/track': './netlify/functions/blitzship-track.mjs',
+    '/api/blitzship/generate-awb': './netlify/functions/blitzship-generate-awb.mjs',
+    '/api/blitzship/reverse-order': './netlify/functions/blitzship-reverse-order.mjs',
+    '/api/blitzship/documents': './netlify/functions/blitzship-documents.mjs'
+  }
+
+  return {
+    name: 'netlify-functions-dev-plugin',
+    async configureServer(server) {
+      const fs = await import('node:fs')
+      const { pathToFileURL } = await import('node:url')
+      const envPath = path.resolve(import.meta.dirname, './.env')
+      if (fs.existsSync(envPath)) {
+        for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+          const idx = line.indexOf('=')
+          if (idx > 0 && !line.startsWith('#')) {
+            const k = line.slice(0, idx).trim()
+            const v = line.slice(idx + 1).trim()
+            if (!process.env[k]) process.env[k] = v
+          }
+        }
+      }
+
+      server.middlewares.use(async (req, res, next) => {
+        const rawUrl = req.url || '/'
+        const reqUrl = new URL(rawUrl, 'http://localhost')
+        const fnRelPath = ROUTE_MAP[reqUrl.pathname]
+        if (!fnRelPath) {
+          next()
+          return
+        }
+
+        const chunks: Buffer[] = []
+        req.on('data', (c: Buffer) => chunks.push(c))
+        req.on('end', async () => {
+          try {
+            const absFnPath = path.resolve(import.meta.dirname, fnRelPath)
+            const mod = await import(`${pathToFileURL(absFnPath).href}?t=${Date.now()}`)
+            const queryStringParameters: Record<string, string> = {}
+            reqUrl.searchParams.forEach((val, key) => {
+              queryStringParameters[key] = val
+            })
+            const event = {
+              httpMethod: req.method || 'GET',
+              headers: req.headers,
+              queryStringParameters,
+              body: chunks.length > 0 ? Buffer.concat(chunks).toString('utf8') : ''
+            }
+            const result = await mod.handler(event)
+            const statusCode = result?.statusCode || 200
+            const respHeaders = result?.headers || { 'Content-Type': 'application/json' }
+            res.writeHead(statusCode, respHeaders)
+            if (result?.isBase64Encoded && typeof result.body === 'string') {
+              res.end(Buffer.from(result.body, 'base64'))
+            } else {
+              res.end(result?.body || '')
+            }
+          } catch (err: any) {
+            res.writeHead(500, { 'Content-Type': 'application/json' })
+            res.end(JSON.stringify({ ok: false, error: err?.message || 'Local function error' }))
+          }
+        })
       })
     }
   }
