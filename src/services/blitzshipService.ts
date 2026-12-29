@@ -305,6 +305,30 @@ export async function trackBlitzshipShipment(
         if (json?.ok) liveTrack = json
       }
     } catch {}
+
+    // Localhost Vite fallback using VITE_BLITZSHIPZ_API_KEY
+    if (!liveTrack && BLITZSHIPZ_API_KEY) {
+      try {
+        const directRes = await fetch(`${BLITZSHIPZ_BASE_URL}/orders/${encodeURIComponent(lookupId)}/track`, {
+          method: 'GET',
+          headers: { 'x-api-key': BLITZSHIPZ_API_KEY }
+        }).catch(() => null)
+        if (directRes && directRes.ok) {
+          const data = await directRes.json().catch(() => null)
+          const inner = data?.data || data
+          if (inner) {
+            liveTrack = {
+              ok: true,
+              orderId: inner.orderId || data?.orderId || lookupId,
+              waybill: inner.waybill || inner.awb || inner.awb_number || '',
+              currentStatus: inner.status || inner.currentStatus || inner.current_status || '',
+              courier: inner.courier || inner.courierName || inner.vendorName || '',
+              scans: Array.isArray(inner.scans) ? inner.scans : (Array.isArray(data?.scans) ? data.scans : [])
+            }
+          }
+        }
+      } catch {}
+    }
   }
 
   const awb =
@@ -334,9 +358,12 @@ export async function trackBlitzshipShipment(
   const isPacked = statusLower === 'packed' || isShipped || statusLower === 'processing' || statusLower === 'confirmed'
 
   const now = new Date()
-  const d0 = new Date(now.getTime() - 24 * 3600 * 1000 * 2)
-  const d1 = new Date(now.getTime() - 24 * 3600 * 1000 * 1)
-  const d2 = new Date(now.getTime() - 12 * 3600 * 1000)
+  const orderDate = order?.created_at ? new Date(order.created_at) : now
+  const fmtTs = (d: Date) =>
+    d.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const d0 = orderDate
+  const d1 = orderDate
+  const d2 = now
   const d3 = now
 
   const liveApiEvents: TrackingMilestone[] = Array.isArray(liveTrack?.scans)
@@ -397,25 +424,27 @@ export async function trackBlitzshipShipment(
         {
           status: 'ordered',
           title: 'Order Confirmed & Payment Verified',
-          description: 'Order placed on Arovia Fit. Sent to BlitzShipz EDI gateway.',
+          description: 'Order placed on Arovia Fit. Synced with BlitzShipz Open API.',
           location: 'Arovia Fit Online Store',
-          timestamp: d0.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          timestamp: fmtTs(d0),
           completed: true
         },
         {
           status: 'manifested',
-          title: 'BlitzShipz AWB Generated & Label Printed',
-          description: `Package manifested under AWB #${awb}. Assigned to BlitzShipz Express.`,
+          title: awb.startsWith('CX') || awb.startsWith('CD') ? 'Order Manifested in BlitzShipz (Awaiting Courier AWB)' : 'BlitzShipz AWB Generated & Label Printed',
+          description: awb.startsWith('CX') || awb.startsWith('CD')
+            ? `Order #${awb} is ready in BlitzShipz Manifest. Assign courier / Auto-live to generate AWB.`
+            : `Package manifested under AWB #${awb}. Assigned to courier.`,
           location: `${AROVIA_PICKUP_HUB.city}, ${AROVIA_PICKUP_HUB.state}`,
-          timestamp: d1.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          timestamp: isPacked ? fmtTs(d1) : 'Pending',
           completed: isPacked
         },
         {
           status: 'picked_up',
           title: 'Picked Up by Courier Partner',
           description: 'Shipment collected from Arovia Fulfillment Center and arrived at Sorting Hub.',
-          location: 'BlitzShipz Central Sorting Hub (North Hub)',
-          timestamp: d2.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          location: 'BlitzShipz Central Sorting Hub',
+          timestamp: isShipped ? fmtTs(d2) : 'Pending Courier Pickup',
           completed: isShipped
         },
         {
@@ -423,7 +452,7 @@ export async function trackBlitzshipShipment(
           title: 'In Transit — Inter-State Air Corridor',
           description: `Bag scanned at regional transshipment facility en route to ${destCity}.`,
           location: order?.last_tracking_location || 'Regional Logistics Hub',
-          timestamp: d3.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          timestamp: isOutForDelivery ? fmtTs(d3) : 'Pending Transit Scan',
           completed: isOutForDelivery
         },
         {
@@ -431,7 +460,7 @@ export async function trackBlitzshipShipment(
           title: 'Out For Delivery (Courier Rider Assigned)',
           description: 'Your Arovia Fit package is out for delivery with our courier partner.',
           location: destCity,
-          timestamp: isDelivered ? 'Today, 09:30 AM' : 'Expected Today by 7:00 PM',
+          timestamp: isDelivered || statusLower === 'out for delivery' ? fmtTs(d3) : 'Pending Out For Delivery',
           completed: statusLower === 'out for delivery' || isDelivered
         },
         {
@@ -439,7 +468,7 @@ export async function trackBlitzshipShipment(
           title: 'Delivered (Proof of Delivery Recorded)',
           description: 'Package delivered safely to recipient. Signed and acknowledged.',
           location: destCity,
-          timestamp: isDelivered ? 'Today, 02:45 PM' : `Expected by ${estDateStr}`,
+          timestamp: isDelivered ? fmtTs(d3) : `Expected by ${estDateStr}`,
           completed: isDelivered
         }
       ]

@@ -716,7 +716,7 @@ function Navigation({
   }, [])
 
   return (
-    <div className={`fixed top-0 left-0 right-0 z-30 transition-all duration-300 ${scrolled ? 'shadow-md backdrop-blur-xl bg-white/95' : 'bg-white'}`}>
+    <div className={`fixed top-0 left-0 right-0 z-30 transition-all duration-300 print:hidden ${scrolled ? 'shadow-md backdrop-blur-xl bg-white/95' : 'bg-white'}`}>
       {/* Main Nav Bar */}
       <div className="bg-white/90 backdrop-blur-xl border-b border-zinc-200/50 relative" onMouseLeave={() => setMegaOpen(false)}>
         <div className="max-w-screen-xl mx-auto px-4 md:px-6">
@@ -1209,7 +1209,7 @@ function OrderInvoiceReceipt({
   onTrackOrder?: (order: DBOrder) => void
 }) {
   return (
-    <div className="max-w-2xl mx-auto my-12 p-8 bg-white border border-gray-200 shadow-sm rounded-lg">
+    <div className="max-w-2xl mx-auto my-12 p-8 bg-white border border-gray-200 shadow-sm rounded-lg print:my-0 print:border-0 print:shadow-none">
       <div className="flex justify-between items-start border-b border-gray-100 pb-6">
         <div>
           <div className="flex items-center gap-2 mb-1">
@@ -1319,7 +1319,7 @@ function OrderInvoiceReceipt({
         </div>
       </div>
 
-      <div className="mt-8 pt-4 border-t border-gray-100 flex flex-col sm:flex-row gap-3">
+      <div className="mt-8 pt-4 border-t border-gray-100 flex flex-col sm:flex-row gap-3 print:hidden">
         {onTrackOrder && (
           <button
             onClick={() => onTrackOrder(order)}
@@ -3514,7 +3514,7 @@ function Footer({
   }
 
   return (
-    <footer className="bg-zinc-950 text-white pt-20 pb-14 border-t border-zinc-900 mt-24 relative overflow-hidden">
+    <footer className="bg-zinc-950 text-white pt-20 pb-14 border-t border-zinc-900 mt-24 relative overflow-hidden print:hidden">
       {/* Subtle top hairline highlight */}
       <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-zinc-700 to-transparent" />
 
@@ -3941,7 +3941,7 @@ export default function App() {
       )}
 
       {/* Main View Container */}
-      <main className={page === 'admin' ? 'flex-1' : 'flex-1 pt-16'}>
+      <main className={page === 'admin' ? 'flex-1' : 'flex-1 pt-16 print:pt-0'}>
         {page === 'home' && (
           <HomePage
             products={productsList}
