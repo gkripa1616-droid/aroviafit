@@ -2909,9 +2909,18 @@ export default function AdminPanel({
                           <td className="p-3">
                             <select
                               value={o.status || 'Processing'}
-                              onChange={e => {
-                                onUpdateOrderStatus(o.id!, e.target.value, o.payment_status, o.tracking_number)
-                                showToast(`Order #${o.id?.substring(0, 6)} updated to ${e.target.value}`)
+                              onChange={async e => {
+                                const nextStatus = e.target.value
+                                const res: any = await onUpdateOrderStatus(o.id!, nextStatus, o.payment_status, o.tracking_number)
+                                if (nextStatus === 'Cancelled' && res?.blitzshipCancel) {
+                                  showToast(
+                                    res.blitzshipCancel.ok
+                                      ? `✓ Cancelled on BlitzShipz: ${res.blitzshipCancel.message}`
+                                      : `⚠️ Local Cancelled (BlitzShipz: ${res.blitzshipCancel.message})`
+                                  )
+                                } else {
+                                  showToast(`Order #${o.id?.substring(0, 6)} updated to ${nextStatus}`)
+                                }
                               }}
                               className={`text-[11px] font-bold rounded px-2 py-1 border ${o.status === 'Delivered' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' :
                                 (o.status === 'Out For Delivery' || o.status === 'In Transit' || o.status === 'Shipped') ? 'bg-blue-50 border-blue-300 text-blue-800' :
@@ -2991,6 +3000,27 @@ export default function AdminPanel({
                               >
                                 🖨️ Label
                               </button>
+                              {o.status !== 'Cancelled' && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res: any = await onUpdateOrderStatus(o.id!, 'Cancelled', o.payment_status, o.tracking_number)
+                                    if (res?.blitzshipCancel) {
+                                      showToast(
+                                        res.blitzshipCancel.ok
+                                          ? `✓ Cancelled on BlitzShipz: ${res.blitzshipCancel.message}`
+                                          : `⚠️ Local Cancelled (BlitzShipz: ${res.blitzshipCancel.message})`
+                                      )
+                                    } else {
+                                      showToast(`Order #${o.id?.substring(0, 6)} marked Cancelled`)
+                                    }
+                                  }}
+                                  className="px-2 py-1 text-[10px] font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded cursor-pointer"
+                                  title="Cancel order in Store & BlitzShipz"
+                                >
+                                  Cancel
+                                </button>
+                              )}
                               <button
                                 onClick={() => setSelectedOrderDetails(o)}
                                 className="p-1 text-blue-600 hover:text-blue-800 font-bold text-[11px]"

@@ -122,7 +122,7 @@ export const handler = async (event) => {
     data.awb_number || data.awb || data.tracking_number || data.waybill || ''
   ).trim()
   const orderId = String(
-    data.order_id || data.reference_number || data.client_order_id || ''
+    data.order_id || data.reference_number || data.referenceNumber || data.client_order_id || data.orderNo || ''
   ).trim()
   const rawStatus = String(
     data.current_status || data.status || data.event || data.scan_type || data.status_code || 'In Transit'
@@ -162,6 +162,13 @@ export const handler = async (event) => {
       const rOrd = await supabaseFetch(`/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=*&limit=1`)
       if (rOrd.ok) {
         const list = await rOrd.json()
+        if (Array.isArray(list) && list.length > 0) matchedOrder = list[0]
+      }
+    }
+    if (!matchedOrder && orderId) {
+      const rOrdTrk = await supabaseFetch(`/rest/v1/orders?tracking_number=eq.${encodeURIComponent(orderId)}&select=*&limit=1`)
+      if (rOrdTrk.ok) {
+        const list = await rOrdTrk.json()
         if (Array.isArray(list) && list.length > 0) matchedOrder = list[0]
       }
     }

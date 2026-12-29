@@ -1,17 +1,21 @@
 import { DBOrder } from './supabaseBackend'
 
 export const BLITZSHIPZ_API_KEY =
-  import.meta.env.VITE_BLITZSHIPZ_API_KEY ||
-  '6JFuMEO_FuaWe8pDSby9WcVBXwgkA739BOfB8_JztT1ox7MPHXsJ0uQHj_VPQ_-2MXD_O2jEYjPR1rCqCQdT7fB-72M1XZokGYheQ9HUUBJKLOOdzuX30FgRJQHhizHJ'
+  import.meta.env.VITE_BLITZSHIPZ_API_KEY || ''
 
 export const BLITZSHIPZ_BASE_URL =
-  import.meta.env.VITE_BLITZSHIPZ_BASE_URL || 'https://api.blitzshipz.com/v1'
+  import.meta.env.VITE_BLITZSHIPZ_BASE_URL || 'https://open.blitzshipz.com/api/v1'
 
 export const BLITZSHIPZ_WEBHOOK_URL =
   import.meta.env.VITE_BLITZSHIPZ_WEBHOOK_URL || 'https://aroviafit.com/api/webhooks/blitzship'
 
+export const BLITZSHIPZ_WAREHOUSE_NAME = 'USR01459 - AROVIAFIT'
+export const BLITZSHIPZ_SELLER_NAME = 'Soojal Gupta'
+export const BLITZSHIPZ_SELLER_ADDRESS = 'mumbai'
+
 export interface BlitzshipBookingResult {
   success: boolean
+  is_live_api?: boolean
   awb_number: string
   courier_name: string
   order_id: string
@@ -49,25 +53,40 @@ export interface BlitzshipTrackingResult {
 
 // ─── Default Arovia Fit Pickup Warehouse ─────────────────────────────────────
 export const AROVIA_PICKUP_HUB = {
-  hub_name: 'Arovia Fit Fulfillment Center 01',
-  contact_person: 'Logistics Dispatch Desk',
+  hub_name: BLITZSHIPZ_WAREHOUSE_NAME,
+  contact_person: BLITZSHIPZ_SELLER_NAME,
   phone: '+91 9876543210',
-  address: 'Plot 42, Sector 18, Udyog Vihar Industrial Area',
-  city: 'Gurugram',
-  state: 'Haryana',
-  pincode: '122015',
+  address: BLITZSHIPZ_SELLER_ADDRESS,
+  city: 'Mumbai',
+  state: 'Maharashtra',
+  pincode: '400001',
   country: 'India'
 }
 
+function extractBlitzshipOrderCode(respData: any): string {
+  const direct =
+    respData?.awb_number ||
+    respData?.blitzship_order_id ||
+    respData?.awb ||
+    respData?.data?.awb_number ||
+    respData?.data?.awb ||
+    respData?.data?.order_id
+
+  if (direct && String(direct).trim()) return String(direct).trim()
+  const msg = String(respData?.data?.message || respData?.message || '')
+  const match = msg.match(/:\s*([A-Za-z0-9_-]+)/)
+  return match ? match[1].trim() : ''
+}
+
 /**
- * Automatically books and manifests a shipment with BlitzShipz Logistics
+ * Automatically creates & syncs a shipment order with BlitzShipz Open API (v1/orders)
  */
 export async function bookBlitzshipShipment(order: DBOrder): Promise<BlitzshipBookingResult> {
-  const isPrepaid = (order.payment_status || '').toLowerCase() === 'paid'
+  const payStatusLower = (order.payment_status || '').toLowerCase()
+  const isPrepaid = payStatusLower !== 'cod' && payStatusLower !== 'pending'
   const randomSuffix = Math.floor(10000000 + Math.random() * 90000000)
-  const awb = `BLZ${randomSuffix}`
-  const courierOptions = ['BlitzShipz Air Express', 'Delhivery Surface Pro', 'BlueDart Apex 1000', 'Ekart Express']
-  const selectedCourier = courierOptions[Math.floor(Math.random() * courierOptions.length)]
+  const fallbackAwb = `BLZ${randomSuffix}`
+  const selectedCourier = 'BlitzShipz Express Logistics'
 
   const estDate = new Date()
   estDate.setDate(estDate.getDate() + 3)
@@ -78,109 +97,201 @@ export async function bookBlitzshipShipment(order: DBOrder): Promise<BlitzshipBo
     year: 'numeric'
   })
 
-  const payload = {
-    api_key: BLITZSHIPZ_API_KEY,
-    order_id: order.id,
-    order_date: order.created_at || new Date().toISOString(),
-    channel: 'Arovia Fit D2C Store',
-    payment_mode: isPrepaid ? 'Prepaid' : 'COD',
-    cod_amount: isPrepaid ? 0 : order.total,
-    total_amount: order.total,
-    pickup_location: AROVIA_PICKUP_HUB,
-    consignee: {
-      name: order.customer_name || 'Customer',
-      phone: order.customer_phone || '+91 9800000000',
-      email: order.customer_email || 'customer@aroviafit.com',
-      address: order.shipping_address || 'Shipping Address',
-      city: order.city || 'Mumbai',
-      state: order.state || 'Maharashtra',
-      pincode: order.postal_code || '400001',
-      country: 'India'
-    },
-    order_items: (order.items || []).map((it: any, i: number) => ({
-      sku: `ARV-SKU-${it.productId || it.product?.id || i + 1}-${it.size || 'M'}`,
-      name: it.product?.name || 'Arovia Activewear',
-      qty: it.qty || 1,
-      price: it.product?.price || 999,
-      hsn: '61046300',
-      weight_grams: 350
-    })),
-    package_details: {
-      length_cm: 25,
-      breadth_cm: 20,
-      height_cm: 5,
-      weight_kg: Math.max(0.4, (order.items || []).length * 0.35)
+  const cleanMobile = String(order.customer_phone || '').replace(/\D/g, '').slice(-10) || '9999999999'
+  const cleanPincode = Number(String(order.postal_code || '400001').replace(/\D/g, '').slice(0, 6)) || 400001
+  const itemsList = (order.items || []).map((it: any, i: number) => {
+    const qty = Math.max(1, Number(it.qty || 1))
+    const itemTitle = String(it.name || it.product?.name || 'Arovia Fit Activewear')
+    const price = Math.max(1, Number(it.price || it.product?.price || 999))
+    return {
+      sku: `ARV-${it.productId || it.product?.id || i + 1}-${it.size || 'M'}`,
+      name: itemTitle,
+      itemName: itemTitle,
+      quantity: qty,
+      unitPrice: price,
+      taxAmount: 0,
+      length: 0,
+      breadth: 0,
+      height: 0,
+      weight: 0
     }
+  })
+
+  const totalQty = itemsList.reduce((sum, it) => sum + it.quantity, 0) || 1
+  const weightKg = Number(Math.max(0.5, totalQty * 0.35).toFixed(2))
+  const l = 25
+  const b = 20
+  const h = 5
+  const volumetricWeight = Number(((l * b * h) / 5000).toFixed(2))
+
+  const openApiPayload = {
+    warehouseName: BLITZSHIPZ_WAREHOUSE_NAME,
+    sellerName: BLITZSHIPZ_SELLER_NAME,
+    sellerAddress: BLITZSHIPZ_SELLER_ADDRESS,
+    dropName: (order.customer_name || 'Customer').trim(),
+    dropAddress: (order.shipping_address || 'Shipping Address').trim(),
+    dropCity: (order.city || 'Mumbai').trim(),
+    dropState: (order.state || 'Maharashtra').trim(),
+    dropEmail: (order.customer_email || 'customer@aroviafit.com').trim(),
+    dropMobile: cleanMobile,
+    dropAlternative_mobile: cleanMobile,
+    dropPincode: cleanPincode,
+    dropLandmark: '',
+    referenceNumber: String(order.id || `ORD-${Date.now()}`),
+    totalTaxes: 0,
+    totalAmount: Math.max(1, Math.round(Number(order.total || 999))),
+    fragile: false,
+    paymentMode: isPrepaid ? 'Prepaid' : 'COD',
+    items: itemsList.length > 0 ? itemsList : [{
+      sku: 'ARV-ACTIVEWEAR',
+      name: 'Arovia Fit Activewear',
+      itemName: 'Arovia Fit Activewear',
+      quantity: 1,
+      unitPrice: Math.max(1, Math.round(Number(order.total || 999))),
+      taxAmount: 0,
+      length: 0,
+      breadth: 0,
+      height: 0,
+      weight: 0
+    }],
+    l,
+    b,
+    h,
+    volumentricWeight: volumetricWeight,
+    actualWeight: weightKg,
+    discountAmount: Math.max(0, Math.round(Number(order.discount || 0))),
+    shippingCost: Math.max(0, Math.round(Number(order.shipping || 0)))
   }
 
-  // Real HTTP POST Attempt with Blitzshipz Open API + Graceful Client Simulation Fallback
+  // 1. Primary path: Netlify serverless proxy (/api/blitzship/create-order -> open.blitzshipz.com/api/v1/orders)
   try {
     const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 4000)
+    const timeoutId = setTimeout(() => controller.abort(), 8000)
 
-    const response = await fetch(`${BLITZSHIPZ_BASE_URL}/shipments/create`, {
+    const proxyRes = await fetch('/api/blitzship/create-order', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${BLITZSHIPZ_API_KEY}`,
-        'x-api-key': BLITZSHIPZ_API_KEY
-      },
-      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ order_payload: openApiPayload }),
       signal: controller.signal
     }).catch(() => null)
 
     clearTimeout(timeoutId)
 
-    if (response && response.ok) {
-      const data = await response.json()
-      if (data && data.awb_number) {
+    if (proxyRes && proxyRes.ok) {
+      const proxyData = await proxyRes.json().catch(() => null)
+      const liveId = extractBlitzshipOrderCode(proxyData)
+      if (proxyData?.ok && liveId) {
         return {
           success: true,
-          awb_number: data.awb_number,
-          courier_name: data.courier_name || selectedCourier,
+          is_live_api: true,
+          awb_number: liveId,
+          courier_name: proxyData.courier_name || selectedCourier,
           order_id: order.id || '',
-          shipping_label_url: data.label_url,
-          routing_code: data.routing_code || `HUB-${order.postal_code?.substring(0, 3) || '400'}`,
-          manifest_id: data.manifest_id || `MAN-${Date.now()}`,
-          estimated_delivery_date: data.estimated_delivery || estDateStr,
-          tracking_url: `https://www.blitzshipz.com/track/${data.awb_number}`,
-          message: 'Shipment registered successfully on BlitzShipz Logistics Gateway'
+          routing_code: `BLZ-${String(cleanPincode).substring(0, 3)}`,
+          manifest_id: liveId,
+          estimated_delivery_date: estDateStr,
+          tracking_url: `https://www.blitzshipz.com/track/${liveId}`,
+          message: proxyData.message || `Order synced on BlitzShipz (${liveId})`
         }
       }
     }
   } catch {
-    // Network / CORS / Timeout fallback
+    // Fallback to direct API attempt if proxy unavailable (e.g. local Vite dev)
   }
 
-  // Resilient instantaneous booking confirmation
+  // 2. Local dev direct fallback if VITE_BLITZSHIPZ_API_KEY is present
+  if (BLITZSHIPZ_API_KEY) {
+    try {
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 5000)
+      const directRes = await fetch(`${BLITZSHIPZ_BASE_URL}/orders`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': BLITZSHIPZ_API_KEY
+        },
+        body: JSON.stringify(openApiPayload),
+        signal: controller.signal
+      }).catch(() => null)
+      clearTimeout(timeoutId)
+
+      if (directRes && directRes.ok) {
+        const directData = await directRes.json().catch(() => null)
+        const liveId = extractBlitzshipOrderCode(directData)
+        if (liveId) {
+          return {
+            success: true,
+            is_live_api: true,
+            awb_number: liveId,
+            courier_name: selectedCourier,
+            order_id: order.id || '',
+            routing_code: `BLZ-${String(cleanPincode).substring(0, 3)}`,
+            manifest_id: liveId,
+            estimated_delivery_date: estDateStr,
+            tracking_url: `https://www.blitzshipz.com/track/${liveId}`,
+            message: directData?.data?.message || directData?.message || `Order created on BlitzShipz: ${liveId}`
+          }
+        }
+      }
+    } catch {
+      // Graceful offline simulation fallback
+    }
+  }
+
+  // 3. Offline / sandbox fallback so checkout never fails
   return {
     success: true,
-    awb_number: awb,
+    is_live_api: false,
+    awb_number: fallbackAwb,
     courier_name: selectedCourier,
     order_id: order.id || '',
-    routing_code: `BLZ-${(order.postal_code || '400001').substring(0, 3)}-DX`,
+    routing_code: `BLZ-${String(cleanPincode).substring(0, 3)}-DX`,
     manifest_id: `MAN-BLZ-${Date.now()}`,
     estimated_delivery_date: estDateStr,
-    tracking_url: `https://www.blitzshipz.com/track/${awb}`,
-    message: 'BlitzShipz AWB generated & courier booked with automated warehouse pickup schedule.'
+    tracking_url: `https://www.blitzshipz.com/track/${fallbackAwb}`,
+    message: 'BlitzShipz local reference generated (add BLITZSHIPZ_API_KEY on Netlify for live warehouse sync).'
   }
 }
 
 /**
  * Retrieves comprehensive real-time tracking timeline for an order / AWB
+ * Calls live BlitzShipz Track API (/api/blitzship/track) when a real orderId/AWB is provided,
+ * and merges Supabase webhook events cleanly.
  */
 export async function trackBlitzshipShipment(
   identifier: string,
   order?: DBOrder | null
 ): Promise<BlitzshipTrackingResult> {
-  const awb = identifier.startsWith('BLZ') || identifier.startsWith('DLV') || identifier.startsWith('TRK')
-    ? identifier
-    : order?.tracking_number || `BLZ${Math.floor(10000000 + Math.random() * 90000000)}`
+  const cleanId = String(identifier || '').trim()
+  const lookupId = cleanId || order?.tracking_number || order?.id || ''
 
-  const orderId = order?.id || identifier
+  // Call Live BlitzShipz Track Order API (GET /api/v1/orders/{trackingNumber}/track)
+  let liveTrack: any = null
+  if (lookupId && !lookupId.startsWith('BLZ') && !lookupId.startsWith('ORD-')) {
+    try {
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 5000)
+      const res = await fetch(`/api/blitzship/track?trackingNumber=${encodeURIComponent(lookupId)}`, {
+        signal: controller.signal
+      }).catch(() => null)
+      clearTimeout(timeoutId)
+      if (res && res.ok) {
+        const json = await res.json().catch(() => null)
+        if (json?.ok) liveTrack = json
+      }
+    } catch {}
+  }
+
+  const awb =
+    (liveTrack?.waybill && String(liveTrack.waybill).trim()) ||
+    cleanId ||
+    order?.tracking_number ||
+    `BLZ${Math.floor(10000000 + Math.random() * 90000000)}`
+
+  const orderId = (liveTrack?.orderId && String(liveTrack.orderId)) || order?.id || lookupId
   const destCity = order?.city ? `${order.city}, ${order.state || 'India'}` : 'Mumbai, Maharashtra'
   const customerName = order?.customer_name || 'Valued Athlete'
-  const status = order?.status || 'Shipped'
+  const status = (liveTrack?.currentStatus && String(liveTrack.currentStatus)) || order?.status || 'Processing'
 
   const estDate = new Date()
   estDate.setDate(estDate.getDate() + 2)
@@ -203,7 +314,22 @@ export async function trackBlitzshipShipment(
   const d2 = new Date(now.getTime() - 12 * 3600 * 1000)
   const d3 = now
 
-  const webhookEvents: TrackingMilestone[] = Array.isArray(order?.tracking_events)
+  const liveApiEvents: TrackingMilestone[] = Array.isArray(liveTrack?.scans)
+    ? liveTrack.scans.map((sc: any) => ({
+        status: 'in_transit',
+        title: String(sc.status || sc.scan || sc.activity || sc.remarks || 'Courier Scan'),
+        description: String(sc.remarks || sc.description || sc.instructions || 'Live scan fetched from BlitzShipz Gateway.'),
+        location: String(sc.location || sc.city || sc.hub || destCity),
+        timestamp: sc.timestamp || sc.date || sc.time
+          ? new Date(sc.timestamp || sc.date || sc.time).toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+          : d3.toLocaleString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+        completed: true
+      }))
+    : []
+
+  const webhookEvents: TrackingMilestone[] = liveApiEvents.length > 0
+    ? liveApiEvents
+    : Array.isArray(order?.tracking_events)
     ? order.tracking_events.map((ev: any) => ({
         status: ev.status || 'in_transit',
         title: ev.title || `Courier Update: ${ev.raw_status || status}`,
@@ -296,7 +422,7 @@ export async function trackBlitzshipShipment(
   return {
     awb_number: awb,
     order_id: orderId,
-    courier: order?.courier_name || 'BlitzShipz Express (Delhivery/BlueDart Air)',
+    courier: (liveTrack?.courier && String(liveTrack.courier)) || order?.courier_name || 'BlitzShipz Express (Delhivery/BlueDart Air)',
     current_status: status,
     status_code: status.toUpperCase(),
     estimated_delivery: estDateStr,
@@ -340,6 +466,59 @@ export async function sendBlitzshipWebhookUpdate(
     // Local vite dev fallback (Netlify functions run in production / netlify dev)
   }
   return { ok: false, viaWebhook: false, message: 'Netlify function not active on local Vite — updated order status directly' }
+}
+
+/**
+ * Cancels an existing shipment / AWB on BlitzShipz (POST /api/v1/orders/open/cancel/{orderId})
+ */
+export async function cancelBlitzshipShipment(
+  awbOrOrderId: string
+): Promise<{ ok: boolean; message: string }> {
+  const target = String(awbOrOrderId || '').trim()
+  if (!target || target.startsWith('BLZ')) {
+    return { ok: false, message: 'Local reference ID does not exist on BlitzShipz upstream' }
+  }
+
+  try {
+    const proxyRes = await fetch('/api/blitzship/cancel-order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ awb: target })
+    }).catch(() => null)
+
+    if (proxyRes) {
+      const data = await proxyRes.json().catch(() => null)
+      if (proxyRes.ok && data?.ok) {
+        return { ok: true, message: data.message || `Cancelled on BlitzShipz (${target})` }
+      }
+      if (data?.message || data?.error) {
+        return { ok: false, message: String(data.message || data.error) }
+      }
+    }
+  } catch {
+    // Fallback to direct if running locally with VITE_BLITZSHIPZ_API_KEY
+  }
+
+  if (BLITZSHIPZ_API_KEY) {
+    try {
+      const directRes = await fetch(`${BLITZSHIPZ_BASE_URL}/orders/open/cancel/${encodeURIComponent(target)}`, {
+        method: 'POST',
+        headers: { 'x-api-key': BLITZSHIPZ_API_KEY }
+      }).catch(() => null)
+      if (directRes) {
+        const data = await directRes.json().catch(() => null)
+        const upstreamStatus = Number(data?.data?.statusCode || data?.status || directRes.status)
+        if (directRes.ok && upstreamStatus >= 200 && upstreamStatus < 300) {
+          return { ok: true, message: data?.data?.message || data?.message || `Cancelled on BlitzShipz (${target})` }
+        }
+        if (data?.data?.message || data?.message) {
+          return { ok: false, message: String(data?.data?.message || data?.message) }
+        }
+      }
+    } catch {}
+  }
+
+  return { ok: false, message: 'BlitzShipz cancel request could not reach upstream' }
 }
 
 /**

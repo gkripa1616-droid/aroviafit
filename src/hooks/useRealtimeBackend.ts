@@ -48,7 +48,7 @@ import {
   sanitizeProduct,
   mergeProductsPreservingImages
 } from '../services/storageService'
-import { bookBlitzshipShipment } from '../services/blitzshipService'
+import { bookBlitzshipShipment, cancelBlitzshipShipment } from '../services/blitzshipService'
 
 export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews: DBReview[]) {
   const configured = isSupabaseConfigured()
@@ -128,8 +128,10 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
   // Refs prevent React 18/19 deferred updater bugs when reading/persisting categories & products synchronously
   const categoriesRef = useRef<DBCategory[]>(categories)
   const productsRef = useRef<DBProduct[]>(products)
+  const ordersRef = useRef<DBOrder[]>(orders)
   useEffect(() => { categoriesRef.current = categories }, [categories])
   useEffect(() => { productsRef.current = products }, [products])
+  useEffect(() => { ordersRef.current = orders }, [orders])
 
   const logActivity = (text: string) => {
     const logItem = {
@@ -658,9 +660,11 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     customerPhone?: string,
     postalCode?: string,
     city?: string,
-    state?: string
+    state?: string,
+    paymentMode: 'Prepaid' | 'COD' = 'Prepaid'
   ) => {
     const sessionId = getOrCreateSessionId()
+    const resolvedPaymentStatus = paymentMode === 'COD' ? 'COD' : 'Paid'
     const orderId = configured ? await createOrderInDB({
       session_id: sessionId,
       items,
@@ -689,7 +693,7 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
       shipping,
       total,
       status: 'Processing',
-      payment_status: 'Paid',
+      payment_status: resolvedPaymentStatus,
       payment_id: 'pay_' + Math.random().toString(36).substring(2, 12),
       tracking_number: initialAwb,
       customer_name: customerName || 'Guest Customer',
@@ -703,14 +707,14 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     }
     setOrders(prev => [mockOrder, ...prev.filter(o => o.id !== finalOrderId)])
 
-    // Asynchronously book with BlitzShipz Logistics Gateway
+    // Asynchronously sync order with BlitzShipz Open API v1/orders
     bookBlitzshipShipment(mockOrder).then(booking => {
       if (booking && booking.awb_number) {
         setOrders(prev => prev.map(o => o.id === finalOrderId ? { ...o, tracking_number: booking.awb_number } : o))
         if (configured) {
-          updateOrderStatusInDB(finalOrderId, 'Processing', 'Paid', booking.awb_number)
+          updateOrderStatusInDB(finalOrderId, 'Processing', resolvedPaymentStatus, booking.awb_number)
         }
-        logActivity(`BlitzShipz EDI Manifest Created: AWB #${booking.awb_number} (${booking.courier_name})`)
+        logActivity(`BlitzShipz Order Synced (${booking.is_live_api ? 'LIVE' : 'LOCAL'}): Ref #${booking.awb_number}`)
       }
     })
 
@@ -772,6 +776,9 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
   }, [configured])
 
   const updateOrderStatus = useCallback(async (orderId: string, status: string, paymentStatus?: string, trackingNumber?: string) => {
+    const existingOrder = ordersRef.current.find(o => o.id === orderId)
+    const targetTracking = trackingNumber || existingOrder?.tracking_number || ''
+
     setOrders(prev => prev.map(o => o.id === orderId ? {
       ...o,
       status,
@@ -781,7 +788,17 @@ export function useRealtimeBackend(initialProducts: DBProduct[], initialReviews:
     if (configured) {
       await updateOrderStatusInDB(orderId, status, paymentStatus, trackingNumber)
     }
+    let blitzshipCancel: { ok: boolean; message: string } | undefined
+    if (status === 'Cancelled' && targetTracking && !targetTracking.startsWith('BLZ')) {
+      blitzshipCancel = await cancelBlitzshipShipment(targetTracking)
+      logActivity(
+        blitzshipCancel.ok
+          ? `BlitzShipz Order Cancelled (${targetTracking}): ${blitzshipCancel.message}`
+          : `⚠️ BlitzShipz Cancel note (${targetTracking}): ${blitzshipCancel.message}`
+      )
+    }
     logActivity(`Admin updated Order #${orderId.substring(0, 6)} status to ${status}`)
+    return { blitzshipCancel }
   }, [configured])
 
   const saveProduct = useCallback(async (prod: DBProduct) => {

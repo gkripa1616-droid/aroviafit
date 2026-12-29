@@ -2901,7 +2901,8 @@ function CartPage({
     customerPhone?: string,
     postalCode?: string,
     city?: string,
-    state?: string
+    state?: string,
+    paymentMode?: 'Prepaid' | 'COD'
   ) => Promise<string>
   onProcessPayment: (orderId: string, method: string, amount: number, realPaymentId?: string) => Promise<string>
   onContinueShopping: () => void
@@ -3128,7 +3129,8 @@ function CartPage({
         custPhone.trim(),
         custPincode.trim(),
         custCity.trim(),
-        custState.trim()
+        custState.trim(),
+        method === 'cod' ? 'COD' : 'Prepaid'
       )
       const payId = await onProcessPayment(orderId, method, total, realPaymentId)
       setCompletedOrder(prev => prev ? { ...prev, id: orderId, payment_id: payId } : prev)

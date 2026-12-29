@@ -31,6 +31,24 @@
   force = true
 
 [[redirects]]
+  from = "/api/blitzship/create-order"
+  to = "/.netlify/functions/blitzship-create-order"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/blitzship/cancel-order"
+  to = "/.netlify/functions/blitzship-cancel-order"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/blitzship/track"
+  to = "/.netlify/functions/blitzship-track"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
