@@ -15,15 +15,15 @@ export const handler = async (event) => {
     return { statusCode: 405, headers: CORS_HEADERS, body: JSON.stringify({ error: 'Method Not Allowed' }) }
   }
 
-  const keyId = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || 'rzp_live_UH5XeP8kucIbt2'
+  const keyId = process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || ''
   const keySecret = process.env.RAZORPAY_KEY_SECRET || ''
 
-  if (!keySecret) {
+  if (!keyId || !keySecret) {
     return {
       statusCode: 503,
       headers: CORS_HEADERS,
       body: JSON.stringify({
-        error: 'RAZORPAY_KEY_SECRET is not configured in Netlify Environment Variables',
+        error: 'RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is not configured in Netlify Environment Variables',
         key_id: keyId
       })
     }

@@ -1,6 +1,6 @@
 // Official Razorpay Live Checkout Client Integration
 export const RAZORPAY_KEY_ID =
-  import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_live_UH5XeP8kucIbt2'
+  import.meta.env.VITE_RAZORPAY_KEY_ID || ''
 
 let scriptPromise: Promise<boolean> | null = null
 
